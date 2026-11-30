@@ -442,6 +442,12 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
       <button id="arMarkHere">Mark where I stand</button>
     </div>
     <div style="display:flex;gap:6px;margin-top:8px;align-items:center">
+      <button id="aimFix" style="flex:2;padding:8px;font-size:12px">Line it up</button>
+      <span id="aimOut" style="flex:3;text-align:center;font-size:11px;color:#CFC6B4;
+            text-shadow:0 1px 3px #000"></span>
+      <button id="aimClr" style="flex:0 0 auto;width:auto;padding:8px 11px;font-size:11px">Reset</button>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px;align-items:center">
       <button id="fovDn" style="width:auto;flex:0 0 auto;padding:8px 13px;font-size:13px">&minus;</button>
       <span id="fovOut" style="flex:1;text-align:center;font-size:11px;color:#CFC6B4;
             text-shadow:0 1px 3px #000">spread</span>
@@ -887,7 +893,7 @@ function smoothHeading(hd){
   return (Math.atan2(_hy, _hx) / D2R + 360) % 360;
 }
 let _dialAt = 0, _absSeen = false;
-let oriA = null, oriB = null, oriG = null, oriHd = null, oriAbs = false;
+let oriA = null, oriB = null, oriG = null, oriHd = null, oriAbs = false, headingMag = null;
 function startCompass(){
   /* Two listeners used to share one handler, and that was wrong. On Android,
      deviceorientationabsolute reports alpha against true north while plain
@@ -922,8 +928,9 @@ function startCompass(){
     else if(ev.alpha != null && (isAbs || ev.absolute === true || !_absSeen))
       hd = (360 - ev.alpha) % 360;
     if(hd == null) return;
-    heading = smoothHeading(hd);
-    el('sCmp').textContent = Math.round(heading)+'\u00b0';
+    headingMag = smoothHeading(hd);
+    heading = (headingMag + magFix() + 360) % 360;     // true, like every other bearing
+    el('sCmp').textContent = Math.round(heading)+'\u00b0 T';
     el('sCmp').className = 'val ok';
     const now = Date.now();
     if(now - _dialAt > 250 && !el('v-stand').classList.contains('hide')){
@@ -933,6 +940,32 @@ function startCompass(){
   window.addEventListener('deviceorientationabsolute', ev => h(ev, true), true);
   window.addEventListener('deviceorientation',         ev => h(ev, false), true);
 }
+
+/* ════════════════ magnetic north is not north ════════════════
+   A phone's compass points at magnetic north. Every bearing worked out from
+   two sets of coordinates points at true north. In Pennsylvania those differ
+   by about eleven degrees, so a mark a hundred yards out gets drawn twenty
+   yards to the left of where it is. That is one of those errors that looks
+   like a broken app and is in fact the planet.
+
+   Isogonic lines in the eastern United States run close to north-south, so
+   longitude carries nearly all of it; a line anchored on a published 2026
+   value puts the four states between about seven and twelve and a half
+   degrees west. That is a starting point, not an answer. Local iron in the
+   ground is good for three or four degrees on its own and every phone's
+   magnetometer has a bias of its own, so what actually settles it is lining
+   the overlay up against something real, once, in the field. */
+function declFor(lon, lat){
+  const d = -13.0 - 0.78 * (lon + 74.0);
+  return Math.max(-22, Math.min(8, d));
+}
+/* Add this to a magnetic bearing to get a true one. */
+function magFix(){
+  const man = parseFloat(localStorage.getItem('declMan'));
+  if(!isNaN(man)) return man;
+  return pos ? declFor(pos[0], pos[1]) : 0;
+}
+const magIsManual = () => !isNaN(parseFloat(localStorage.getItem('declMan')));
 
 /* ════════════════ where the lens is looking ════════════════
    The compass answers where the TOP EDGE of the phone points. Held upright
@@ -964,13 +997,17 @@ function camBasis(){
        algebraically the same matrix, verified component by component. */
     const b = (oriB==null?90:oriB)*D2R, g = (oriG==null?0:oriG)*D2R;
     const cB=Math.cos(b), sB=Math.sin(b), cG=Math.cos(g), sG=Math.sin(g);
-    const d = ((oriHd==null ? (heading||0) : oriHd))*D2R, cd=Math.cos(d), sd=Math.sin(d);
+    const d = ((oriHd==null ? (headingMag||0) : oriHd))*D2R, cd=Math.cos(d), sd=Math.sin(d);
     const spin = v => [v[0]*cd + v[1]*sd, -v[0]*sd + v[1]*cd, v[2]];
     r = spin([ cG,  sB*sG, -cB*sG ]);
     u = spin([ 0,   cB,     sB    ]);
     f = spin([-sG,  sB*cG, -cB*cG ]);
   }
-  return smoothBasis(r, u, f);
+  /* Everything above is magnetic. Turn the whole set to true north in one
+     move, so no bearing downstream has to remember which it is holding. */
+  const q = magFix()*D2R, cq = Math.cos(q), sq = Math.sin(q);
+  const t = v => [v[0]*cq + v[1]*sq, -v[0]*sq + v[1]*cq, v[2]];
+  return smoothBasis(t(r), t(u), t(f));
 }
 /* Smoothing happens here, on the vectors, where it is safe. A unit vector
    averages toward its neighbour the short way by construction; an angle in
@@ -1023,7 +1060,17 @@ const PAT = {
      never spin up at all and the tail vanishes instead of fading. */
   drift:   [55,55,55, 85, 60,40, 50,50, 40,60, 30,70, 20,80, 14],
   off:     [340],                         // one long buzz
-  arrived: [40,55,40,55,40,70,300],       // burst that finishes long
+  /* Arriving is the one moment worth being loud about. No amplitude control
+     exists, so loudness is built the only way available: pulses that grow
+     while the gaps between them shrink, which is the exact inverse of the
+     drift fade. It lands on a long hold and three sharp taps so there is no
+     mistaking it for anything else. Two and a half seconds. */
+  arrived: [55,55, 65,50, 75,45, 90,42, 105,38, 125,34, 150,30, 180,28, 220,70,
+            560, 110, 80,70, 80,70, 80],
+  /* The moment you come back on line. Silence alone is ambiguous - it could
+     mean corrected, or it could mean the phone has stopped caring - so
+     finding the line gets a sound of its own. Light, and quickly over. */
+  found:   [28,70,28],
   look:    [25,460,25]                    // tick ... pause ... tick
 };
 function buzz(name){ if(navigator.vibrate) navigator.vibrate(PAT[name]||[60]); }
@@ -1316,26 +1363,50 @@ el('gStart').onclick = () => {
 el('gStop').onclick = () => { if(gTimer) clearInterval(gTimer); gTimer=null; el('gFb').textContent='stopped'; };
 function tickGuide(){
   const now = Date.now();
-  el('gCourse').textContent = course!=null ? Math.round(course)+'°' : 'need to be walking';
-  el('gSpeed').textContent = speed!=null ? (speed*2.23694).toFixed(1)+' mph' : '—';
-  if(course==null || (speed!=null && speed < 0.7)){
-    el('gErr').textContent = '—';
-    el('gFb').textContent = 'stand still = no heading';
+  el('gCourse').textContent = course != null ? Math.round(course)+'\u00b0' : 'need to be walking';
+  el('gSpeed').textContent = speed != null ? (speed*2.23694).toFixed(1)+' mph' : '\u2014';
+  /* Walking, the GPS course is the honest answer: it says which way you are
+     actually travelling, however you happen to be carrying the phone. Stood
+     still there is no course at all, so the compass takes over - which is
+     only as good as the phone being held out in front of you, and is marked
+     as such so you know which one is talking. */
+  let hd = null, src = '';
+  if(course != null && speed != null && speed >= 0.7){ hd = course; src = ''; }
+  else if(heading != null){ hd = heading; src = ' (compass \u2014 hold the phone out flat)'; }
+  if(hd == null){
+    el('gErr').textContent = '\u2014';
+    el('gFb').textContent = 'no heading yet';
     return;
   }
-  let e = ((course - gTarget + 540) % 360) - 180;
-  el('gErr').textContent = (e>0?'+':'')+Math.round(e)+'°';
-  const a = Math.abs(e);
+  const e = ((hd - gTarget + 540) % 360) - 180, a = Math.abs(e);
+  el('gErr').textContent = (e>0?'+':'') + Math.round(e) + '\u00b0';
   if(now - lastLook > 120000){ buzz('look'); lastLook = now; }
-  if(a <= 10){ el('gFb').textContent = 'on course — silence'; return; }
-  if(a <= 45){
-    if(now-lastBuzz > 3000){ buzz('drift'); lastBuzz = now; }
-    el('gFb').textContent = 'drifting ' + (e>0?'right':'left');
-  } else {
-    if(now-lastBuzz > 2000){ buzz('off'); lastBuzz = now; }
-    el('gFb').textContent = 'way off — stop and reorient';
+
+  if(a <= 10){
+    /* Back on line. Say so once, then leave them alone. */
+    if(wasOff){ buzz('found'); wasOff = false; lastBuzz = now; }
+    el('gFb').textContent = 'on course \u2014 silence' + src;
+    return;
   }
+  wasOff = true;
+  /* It keeps at you until you fix it, and the rate itself carries the
+     message: the further off you are the sooner it comes back, so correcting
+     the right way makes the buzzing ease off before the number on screen has
+     told you anything. */
+  let gap, pat, word;
+  if(a <= 45){
+    gap = 3200 - ((a - 10) / 35) * 1800;          // 3.2 s at ten degrees, 1.4 s at forty five
+    pat = 'drift';
+    word = 'drifting ' + (e > 0 ? 'right' : 'left') + ' \u2014 bear ' + (e > 0 ? 'left' : 'right');
+  }else{
+    gap = 1400 - (Math.min(a - 45, 45) / 45) * 700;  // down to 0.7 s when badly off
+    pat = 'off';
+    word = 'way off \u2014 stop and turn ' + (e > 0 ? 'left' : 'right');
+  }
+  if(now - lastBuzz > gap){ buzz(pat); lastBuzz = now; }
+  el('gFb').textContent = word + src;
 }
+let wasOff = false;
 el('tDrift').onclick = ()=>buzz('drift');
 el('tOff').onclick = ()=>buzz('off');
 el('tArr').onclick = ()=>buzz('arrived');
@@ -1668,6 +1739,7 @@ function arStop(){
   el('arVid').srcObject = null;
   el('arView').classList.add('hide');
 }
+let _aimAt = null;      // the placeable mark nearest the crosshair, for lining up
 function arLoop(){
   if(!arOn) return;
   arRaf = requestAnimationFrame(arLoop);
@@ -1684,7 +1756,13 @@ function arLoop(){
   const fv = fovNow(), HF = land ? fv.v : fv.h, VF = land ? fv.h : fv.v;
   const cs = Math.cos(sa*D2R), sn = Math.sin(sa*D2R);
   const _st = curStand(), eye = 1.6 + (_st ? _st.ht*0.3048 : 0);
-  head.textContent = Math.round(camHd) + '\u00b0   \u00b7   ' + arItems().length + ' in view';
+  const _it = arItems();
+  const _shaky = _it.filter(m => Math.atan2((posAcc||15) + (m.acc||15),
+                  Math.max(metresBetween(pos, m.pos),1))/D2R > 22).length;
+  head.innerHTML = Math.round(camHd) + '\u00b0   \u00b7   ' + _it.length + ' in view' +
+    (_shaky ? '<div style="font-size:11px;font-weight:500;color:#D8C9A8;margin-top:3px">' +
+      _shaky + ' too close or too weak a fix to place \u2014 dashed</div>' : '');
+  _aimAt = null;
   const html = arItems().map((m, i) => {
     const d = metresBetween(pos, m.pos);
     const dir = markDir(bearingTo(pos, m.pos), d, eye);
@@ -1697,6 +1775,14 @@ function arLoop(){
     if(Math.abs(sx) > HF*1.05 || Math.abs(sy) > VF*1.05) return '';
     const x = Math.max(1, Math.min(99, 50 + (sx/HF)*50));
     const y = Math.max(5, Math.min(84, 50 - (sy/VF)*50));
+    /* Both you and the mark were placed by GPS, so the bearing between you
+       carries both errors. Close up that swamps everything: a mark six yards
+       off with an ordinary fix can be anywhere in a quadrant. Rather than
+       draw it confidently in the wrong place, say so. */
+    const unc = Math.atan2((posAcc||15) + (m.acc||15), Math.max(d,1))/D2R;
+    const shaky = unc > 22;
+    if(!shaky && (_aimAt == null || Math.abs(sx) < Math.abs(_aimAt.sx)))
+      _aimAt = { sx, label: m.label, d };
     const art = m.pic
       ? '<img src="' + m.pic + '" style="width:38px;height:38px;border-radius:9px;object-fit:cover;' +
         'border:2px solid ' + m.col + ';box-shadow:0 1px 5px #000;display:block;margin:0 auto 3px">'
@@ -1705,9 +1791,11 @@ function arLoop(){
     return '<div data-ar="' + i + '" style="position:absolute;left:' + x.toFixed(2) + '%;top:' +
       y.toFixed(2) + '%;transform:translate(-50%,-50%);text-align:center;pointer-events:auto">' +
       art +
-      '<div style="background:rgba(0,0,0,.66);border:1px solid ' + m.col +
-        ';border-radius:8px;padding:3px 8px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap">' +
-        esc(m.label || '') + ' \u00b7 <span style="color:' + m.col + '">' + sub + '</span>' + m.tag +
+      '<div style="background:rgba(0,0,0,.66);border:1px ' + (shaky ? 'dashed #9A8E78' : 'solid ' + m.col) +
+        ';border-radius:8px;padding:3px 8px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap' +
+        (shaky ? ';opacity:.72' : '') + '">' +
+        esc(m.label || '') + ' \u00b7 <span style="color:' + (shaky ? '#9A8E78' : m.col) + '">' + sub +
+        (shaky ? ' \u00b1' + Math.round(unc) + '\u00b0' : '') + '</span>' + m.tag +
       '</div></div>';
   }).join('');
   const layer = el('arLabels');
@@ -1744,9 +1832,36 @@ function nudgeFov(mul){
   localStorage.setItem('fovScale', String(sc));
   paintFov(); const l = el('arLabels'); if(l) l.dataset.sig = '';
 }
+/* One tap in the field beats any model. Put the crosshair on the real thing a
+   mark was dropped on and this works out the whole correction at once -
+   declination, this phone's own magnetometer bias, and whatever iron is in
+   the hill - by asking what rotation would have put the label where you are
+   pointing. Uses the mark nearest the middle, and ignores any the fix was
+   too weak to place. */
+function paintAim(){
+  const v = magFix();
+  el('aimOut').innerHTML = 'north ' + (v>=0?'+':'') + v.toFixed(1) + '\u00b0<br>' +
+    '<span style="font-size:10px;opacity:.75">' +
+    (magIsManual() ? 'lined up here' : 'estimated for this county') + '</span>';
+  el('aimClr').classList.toggle('hide', !magIsManual());
+}
+el('aimFix').onclick = () => {
+  if(!_aimAt){ el('arMsg').textContent = 'Nothing placeable in view to line up on.'; return; }
+  localStorage.setItem('declMan', String(magFix() + _aimAt.sx));
+  _bR = _bU = _bF = null;                       // drop the filter, it holds the old north
+  el('arLabels').dataset.sig = '';
+  paintAim(); buzz('found');
+  el('arMsg').textContent = 'Lined up on ' + _aimAt.label + ' \u2014 moved ' +
+    Math.abs(_aimAt.sx).toFixed(1) + '\u00b0 ' + (_aimAt.sx < 0 ? 'right' : 'left') + '.';
+};
+el('aimClr').onclick = () => {
+  localStorage.removeItem('declMan');
+  _bR = _bU = _bF = null; el('arLabels').dataset.sig = '';
+  paintAim(); el('arMsg').textContent = 'Back to the estimate for where you are.';
+};
 el('fovDn').onclick = () => nudgeFov(1/1.08);
 el('fovUp').onclick = () => nudgeFov(1.08);
-el('arOpen').onclick = () => { el('arType').innerHTML = arTypeOptions(); paintArShow(); paintFov(); arStart(); };
+el('arOpen').onclick = () => { el('arType').innerHTML = arTypeOptions(); paintArShow(); paintFov(); paintAim(); arStart(); };
 el('arClose').onclick = arStop;
 function arLabelFor(t){
   const hit = SIGN_TYPES.concat(TERRAIN_TYPES).find(z => z[0] === t);
