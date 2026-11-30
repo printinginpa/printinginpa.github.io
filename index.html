@@ -52,6 +52,37 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
 .mkrow{border-bottom:1px solid #23261F;padding:11px 0;cursor:pointer}
 .mkrow:last-child{border-bottom:none}
 .mk:active{background:#2A1C0E;border-color:#E8873A}
+
+/* ── the camera overlay's dock ──
+   It can cover the whole frame on a short screen, so it slides away. The
+   handle stays behind, because a control that hides with no way back is
+   worse than one that is in the way. */
+#arDock{position:absolute;left:0;right:0;bottom:0;
+  padding:0 12px calc(14px + env(safe-area-inset-bottom));
+  background:linear-gradient(transparent,rgba(0,0,0,.82) 16%);
+  transition:transform .22s cubic-bezier(.22,.7,.3,1);touch-action:none}
+#arDock.down{transform:translateY(calc(100% - 42px))}
+#arGrab{padding:10px 0 8px;display:flex;flex-direction:column;align-items:center;
+  gap:4px;cursor:grab;user-select:none;-webkit-user-select:none}
+#arGrabBar{width:46px;height:4px;border-radius:2px;background:#C9CFC3;opacity:.75;
+  box-shadow:0 1px 3px #000}
+#arGrabTxt{font-size:10px;letter-spacing:.06em;text-transform:uppercase;
+  color:#CFC6B4;text-shadow:0 1px 3px #000;opacity:.8}
+#arDockIn{transition:opacity .18s}
+#arDock.down #arDockIn{opacity:0;pointer-events:none}
+
+@media (orientation:landscape) and (max-height:560px){
+  /* Sideways there is almost no height to spare, so everything shrinks and
+     the dock only takes the left half, leaving the rest of the frame clear. */
+  #arDock{right:auto;width:62%;max-width:560px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  #arGrab{padding:6px 0 5px}
+  #arGrabTxt{display:none}
+  #arDock select,#arDock input{padding:7px!important;font-size:13px!important}
+  #arDock button{padding:7px!important;font-size:11px!important}
+  #arMsg{display:none}
+  #arDockIn > div{margin-top:6px!important}
+  #arHead{top:8px!important;font-size:12px!important}
+}
 .log{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#9BA396;white-space:pre-wrap;
      max-height:170px;overflow:auto}
 .hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
@@ -430,8 +461,12 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
        font-size:13px;font-weight:600;color:#fff;text-shadow:0 1px 4px #000"></div>
   <button id="arClose" style="position:absolute;top:10px;right:12px;width:auto;padding:9px 14px;
           background:rgba(0,0,0,.55);border-color:#555;font-size:13px">Close</button>
-  <div style="position:absolute;left:0;right:0;bottom:0;padding:12px 12px calc(14px + env(safe-area-inset-bottom));
-              background:linear-gradient(transparent,rgba(0,0,0,.82) 28%)">
+  <div id="arDock">
+    <div id="arGrab" title="Slide down to get the view back">
+      <div id="arGrabBar"></div>
+      <span id="arGrabTxt">controls</span>
+    </div>
+    <div id="arDockIn">
     <div style="display:flex;gap:8px;align-items:center">
       <select id="arType" style="flex:2;padding:11px;font-size:15px"></select>
       <input id="arYd" type="number" inputmode="decimal" placeholder="yds"
@@ -460,6 +495,7 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
     </div>
     <div id="arMsg" style="margin-top:8px;font-size:12px;color:#CFC6B4;text-align:center;
          text-shadow:0 1px 3px #000">Range it, point the circle at it, tap.</div>
+    </div>
   </div>
 </div>
 
@@ -1859,9 +1895,39 @@ el('aimClr').onclick = () => {
   _bR = _bU = _bF = null; el('arLabels').dataset.sig = '';
   paintAim(); el('arMsg').textContent = 'Back to the estimate for where you are.';
 };
+/* Tap the handle to toggle, or drag it down. Turning the phone sideways puts
+   it away on its own, because that is the orientation where it swallows the
+   whole picture - but it comes straight back with a tap. */
+function dockDown(down){
+  el('arDock').classList.toggle('down', down);
+  el('arGrabTxt').textContent = down ? 'controls' : 'hide';
+}
+const dockIsDown = () => el('arDock').classList.contains('down');
+(function dockDrag(){
+  const g = el('arGrab');
+  let y0 = null, moved = 0;
+  g.addEventListener('pointerdown', e => { y0 = e.clientY; moved = 0; g.setPointerCapture(e.pointerId); });
+  g.addEventListener('pointermove', e => { if(y0 != null) moved = e.clientY - y0; });
+  g.addEventListener('pointerup', () => {
+    if(y0 == null) return;
+    if(Math.abs(moved) > 24) dockDown(moved > 0);   // a real drag says which way
+    else dockDown(!dockIsDown());                   // a tap just flips it
+    y0 = null;
+  });
+  g.addEventListener('pointercancel', () => { y0 = null; });
+})();
+function arOrient(){
+  const land = innerWidth > innerHeight;
+  if(land !== _wasLand){ _wasLand = land; if(land) dockDown(true); }
+  const l = el('arLabels'); if(l) l.dataset.sig = '';   // field of view axes swap
+}
+let _wasLand = innerWidth > innerHeight;
+addEventListener('orientationchange', () => setTimeout(arOrient, 260));
+addEventListener('resize', arOrient);
 el('fovDn').onclick = () => nudgeFov(1/1.08);
 el('fovUp').onclick = () => nudgeFov(1.08);
-el('arOpen').onclick = () => { el('arType').innerHTML = arTypeOptions(); paintArShow(); paintFov(); paintAim(); arStart(); };
+el('arOpen').onclick = () => { el('arType').innerHTML = arTypeOptions(); paintArShow(); paintFov(); paintAim();
+  _wasLand = innerWidth > innerHeight; dockDown(_wasLand); arStart(); };
 el('arClose').onclick = arStop;
 function arLabelFor(t){
   const hit = SIGN_TYPES.concat(TERRAIN_TYPES).find(z => z[0] === t);
