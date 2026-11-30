@@ -297,6 +297,8 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
     <input id="photoIn" type="file" accept="image/*" capture="environment" class="hide">
     <button id="photoBtn" style="margin-top:2px">Take a photo</button>
     <div id="photoMsg" class="muted" style="margin-top:7px"></div>
+    <input id="arPicIn" type="file" accept="image/*" class="hide">
+    <button id="arPicBtn" style="margin-top:9px">Pick a picture for the overlay</button>
     <label style="margin-top:12px">Note — tap the microphone on your keyboard rather than typing</label>
     <input id="markNote" placeholder="optional">
     <div class="grid2" style="margin-top:10px">
@@ -328,6 +330,94 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
 </section>
 
 
+<section id="v-stand" class="hide">
+
+  <div class="card">
+    <h2>This stand</h2>
+    <div id="standNone">
+      <div class="muted" style="line-height:1.55;margin-bottom:11px">
+        Before the hunt, range the things you can see from your stand &mdash; the big oak, the
+        fence corner, where the trail crosses. When a deer steps out beside one of them you
+        already know the number instead of guessing or reaching for the rangefinder.
+      </div>
+      <label>Name this stand</label>
+      <input id="standName" placeholder="North ladder, creek blind&hellip;">
+      <label style="margin-top:11px">How high are you, in feet</label>
+      <input id="standHt" type="number" inputmode="decimal" placeholder="0 for a ground blind">
+      <button id="standSet" class="primary" style="margin-top:11px">Set stand here</button>
+      <div id="standSetMsg" class="muted" style="margin-top:8px"></div>
+    </div>
+    <div id="standHas" class="hide">
+      <div class="row"><span class="lbl">Stand</span><span id="standWho" class="val"></span></div>
+      <div class="row"><span class="lbl">Height</span><span id="standHtOut" class="val"></span></div>
+      <div class="row"><span class="lbl">Fix when set</span><span id="standAcc" class="val"></span></div>
+      <div class="row"><span class="lbl">Ranged</span><span id="standN" class="val">0</span></div>
+      <button id="standLeave" style="margin-top:11px">Pack up &mdash; leave this stand</button>
+    </div>
+  </div>
+
+  <div id="standAddCard" class="card hide">
+    <h2>Range something</h2>
+    <label>What is it</label>
+    <input id="rmLabel" placeholder="Big oak, fence corner, trail crossing&hellip;">
+    <div class="grid2" style="margin-top:11px">
+      <div>
+        <label>Rangefinder reads</label>
+        <input id="rmYd" type="number" inputmode="decimal" placeholder="yards">
+      </div>
+      <div>
+        <label>Bearing</label>
+        <input id="rmBrg" type="number" inputmode="decimal" placeholder="degrees">
+      </div>
+    </div>
+    <button id="rmGrab" style="margin-top:9px">Use the way I am facing &mdash; <span id="rmFacing">no compass</span></button>
+    <button id="rmAdd" class="primary" style="margin-top:9px">Add it</button>
+    <div id="rmMsg" class="muted" style="margin-top:8px"></div>
+  </div>
+
+  <div id="standDialCard" class="card hide">
+    <h2>Range card</h2>
+    <div id="standDial" style="margin:2px auto 0;max-width:330px"></div>
+    <div class="muted" style="margin-top:9px;line-height:1.5">
+      North is up. The orange needle is the way you are facing. Rings are 20, 40 and 60 yards.
+    </div>
+  </div>
+
+  <div id="standListCard" class="card hide">
+    <h2>Ranged from here</h2>
+    <div id="standList"></div>
+  </div>
+
+  <div class="card">
+    <h2>Your bow in the overlay</h2>
+    <div style="display:flex;gap:13px;align-items:center">
+      <div id="bowPrev" style="flex:0 0 auto;line-height:0"></div>
+      <div style="flex:1;min-width:0">
+        <div id="bowMsg" class="muted" style="line-height:1.5"></div>
+        <div class="grid2" style="margin-top:9px">
+          <button id="bowPick">Pick a photo</button>
+          <button id="bowClear" class="hide">Use the drawing</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <input id="rmPicIn" type="file" accept="image/*" class="hide">
+  <input id="bowPicIn" type="file" accept="image/*" class="hide">
+
+  <div id="standBankCard" class="card hide">
+    <h2>Stands you have set</h2>
+    <div id="standBank"></div>
+  </div>
+
+  <div class="muted" style="margin-top:13px;line-height:1.55">
+    Ranging a tree or a fence post is not hunting and not tracking. Pennsylvania expressly
+    permits electronic rangefinders, and the other three states allow them for archery deer;
+    nothing on this screen senses an animal.
+  </div>
+</section>
+
+
 <div id="arView" class="hide" style="position:fixed;inset:0;z-index:50;background:#000">
   <video id="arVid" playsinline muted autoplay
          style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
@@ -351,6 +441,17 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
       <button id="arMarkFar" class="primary">Mark at crosshair</button>
       <button id="arMarkHere">Mark where I stand</button>
     </div>
+    <div style="display:flex;gap:6px;margin-top:8px;align-items:center">
+      <button id="fovDn" style="width:auto;flex:0 0 auto;padding:8px 13px;font-size:13px">&minus;</button>
+      <span id="fovOut" style="flex:1;text-align:center;font-size:11px;color:#CFC6B4;
+            text-shadow:0 1px 3px #000">spread</span>
+      <button id="fovUp" style="width:auto;flex:0 0 auto;padding:8px 13px;font-size:13px">+</button>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px">
+      <button class="arShow" data-show="both" style="flex:1;padding:8px;font-size:12px">Everything</button>
+      <button class="arShow" data-show="sign" style="flex:1;padding:8px;font-size:12px">Trail only</button>
+      <button class="arShow" data-show="stand" style="flex:1;padding:8px;font-size:12px">Ranges only</button>
+    </div>
     <div id="arMsg" style="margin-top:8px;font-size:12px;color:#CFC6B4;text-align:center;
          text-shadow:0 1px 3px #000">Range it, point the circle at it, tap.</div>
   </div>
@@ -361,6 +462,7 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
   <button data-v="cal"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12.5h3l2-7 3 11 2.5-8 1.5 4h2"/></svg>Calibrate</button>
   <button data-v="shoot"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="6.6"/><circle cx="9" cy="9" r="2.3"/></svg>Shoot</button>
   <button data-v="sign"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 2.4c2 2.6 3.4 4.4 3.4 6.2A3.4 3.4 0 0 1 9 12a3.4 3.4 0 0 1-3.4-3.4c0-1.8 1.4-3.6 3.4-6.2z"/><path d="M9 12v3.6"/></svg>Sign</button>
+  <button data-v="stand"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="6.6"/><path d="M9 2.4v2.1M9 13.5v2.1M2.4 9h2.1M13.5 9h2.1"/><circle cx="9" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>Stand</button>
   <button data-v="log"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 3h10v12H4z"/><path d="M6.6 6.6h4.8M6.6 9.4h4.8M6.6 12.2h3"/></svg>Log</button>
   <button data-v="guide"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="6.8"/><path d="M11.8 6.2 7.6 7.6 6.2 11.8l4.2-1.4z"/></svg>Guide</button>
 </nav>
@@ -409,6 +511,20 @@ const CAP_LABELS = [
   ['tag','Arrow tag'], ['lightedNock','Lighted nock'],
   ['rangefinder','Rangefinder'], ['dogCollar','Dog-locating collar']
 ];
+
+
+/* ════════════════ units ════════════════
+   Internals stay SI. Only the display converts, and it converts to what a
+   hunter in Pennsylvania actually thinks in: yards close up, miles far off,
+   feet for GPS accuracy. */
+const M2YD = 1.093613, M2FT = 3.280840, M2MI = 1/1609.344;
+function fmtDist(m){
+  const yd = m * M2YD;
+  if(yd < 1000) return Math.round(yd) + ' yd';
+  const mi = m * M2MI;
+  return (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi';
+}
+const fmtFeet = m => Math.round(m * M2FT) + ' ft';
 
 /* ════════════════ geometry ════════════════ */
 const R = 6371000, D2R = Math.PI/180;
@@ -746,7 +862,7 @@ function startGps(){
     posAcc = p.coords.accuracy;
     if(p.coords.heading!=null && !isNaN(p.coords.heading)) course = p.coords.heading;
     if(p.coords.speed!=null && !isNaN(p.coords.speed)) speed = p.coords.speed;
-    el('sGps').textContent = '±'+Math.round(posAcc)+' m';
+    el('sGps').textContent = '\u00b1'+fmtFeet(posAcc);
     el('sGps').className='val ok';
     refreshLocation(); renderMarks();
   }, e=>{
@@ -755,23 +871,143 @@ function startGps(){
 }
 let _hx = 0, _hy = 0, _hSeen = false;
 function smoothHeading(hd){
-  const a = hd * D2R, k = _hSeen ? 0.06 : 1;
+  /* One filter cannot serve both standing still and swinging round, so the
+     weight follows how far the new reading is from the old: noise gets
+     ignored, a real turn gets followed. */
+  let k = 1;
+  if(_hSeen){
+    const cur = (Math.atan2(_hy, _hx) / D2R + 360) % 360;
+    const err = Math.abs(((hd - cur + 540) % 360) - 180);
+    k = err > 25 ? 0.5 : err > 8 ? 0.2 : 0.06;
+  }
+  const a = hd * D2R;
   _hx = _hx * (1 - k) + Math.cos(a) * k;
   _hy = _hy * (1 - k) + Math.sin(a) * k;
   _hSeen = true;
   return (Math.atan2(_hy, _hx) / D2R + 360) % 360;
 }
+let _dialAt = 0, _absSeen = false;
+let oriA = null, oriB = null, oriG = null, oriHd = null, oriAbs = false;
 function startCompass(){
-  const h = ev => {
+  /* Two listeners used to share one handler, and that was wrong. On Android,
+     deviceorientationabsolute reports alpha against true north while plain
+     deviceorientation reports it from whatever direction the phone happened
+     to be facing when the page loaded. Both fire at sixty hertz, so heading
+     was flipping between two different norths many times a second. Heavy
+     smoothing hid it in the walking compass and the camera overlay dragged
+     it back into the open. Only an absolute source is allowed to set the
+     heading now; the relative one is used for tilt only. */
+  const h = (ev, isAbs) => {
+    if(isAbs) _absSeen = true;
+    /* Raw, and they must stay raw. Beta and gamma jump as discontinuously as
+       alpha does near upright - a one degree roll can send gamma from 0 to 90
+       - so a filter on either one crawls through orientations the phone was
+       never in. The matrix built from them is continuous regardless, which is
+       why the smoothing belongs on the basis vectors and nowhere else. */
+    if(ev.beta  != null) pitch = ev.beta;
+    if(ev.gamma != null) roll  = ev.gamma;
+    /* The overlay needs these raw and unsmoothed. Alpha can swing a quarter
+       turn for a few degrees of real roll - the phone passing through upright
+       is a singularity in this way of describing orientation - and the
+       rotation matrix rides through that without a flinch while a filter on
+       alpha crawls the long way round and drags every label off the screen.
+       So: raw angles for the camera, smoothed heading for walking. */
+    if(ev.alpha != null && (isAbs || ev.absolute === true)){
+      oriA = ev.alpha; oriB = ev.beta; oriG = ev.gamma; oriAbs = true;
+    }else if(!oriAbs && ev.webkitCompassHeading != null){
+      oriHd = ev.webkitCompassHeading; oriB = ev.beta; oriG = ev.gamma;
+    }
     let hd = null;
-    if(ev.webkitCompassHeading != null) hd = ev.webkitCompassHeading;
-    else if(ev.alpha != null) hd = (360 - ev.alpha) % 360;
-    if(ev.beta != null) pitch = ev.beta;
-    if(ev.gamma != null) roll = ev.gamma;
-    if(hd != null){ heading = smoothHeading(hd); el('sCmp').textContent = Math.round(hd)+'°'; el('sCmp').className='val ok'; }
+    if(ev.webkitCompassHeading != null) hd = ev.webkitCompassHeading;   // iOS, absolute
+    else if(ev.alpha != null && (isAbs || ev.absolute === true || !_absSeen))
+      hd = (360 - ev.alpha) % 360;
+    if(hd == null) return;
+    heading = smoothHeading(hd);
+    el('sCmp').textContent = Math.round(heading)+'\u00b0';
+    el('sCmp').className = 'val ok';
+    const now = Date.now();
+    if(now - _dialAt > 250 && !el('v-stand').classList.contains('hide')){
+      _dialAt = now; const st = curStand(); if(st) renderStandDial(st);
+    }
   };
-  window.addEventListener('deviceorientationabsolute', h, true);
-  window.addEventListener('deviceorientation', h, true);
+  window.addEventListener('deviceorientationabsolute', ev => h(ev, true), true);
+  window.addEventListener('deviceorientation',         ev => h(ev, false), true);
+}
+
+/* ════════════════ where the lens is looking ════════════════
+   The compass answers where the TOP EDGE of the phone points. Held upright
+   for the camera, that is up at the sky, and the lens is pointing somewhere
+   else entirely - up to ninety degrees away once the phone is tilted off
+   true. Placing a mark from a bearing and a tilt, as two separate numbers,
+   also assumes the phone is never canted; cant it and the viewfinder rotates
+   while the labels do not, so they slide away diagonally.
+
+   Both of those go away by building the camera's three axes and projecting
+   onto them, which is what a lens does. Roll comes out for free, because
+   right and up cant along with the phone.
+
+   W3C order is R = Rz(alpha)*Rx(beta)*Ry(gamma), device axes to East-North-Up.
+   Device x is screen right, y is screen up, z points out of the glass at your
+   face, so the lens looks along -z. */
+function camBasis(){
+  let r, u, f;
+  if(oriAbs && oriA != null){
+    const a = oriA*D2R, b = (oriB==null?90:oriB)*D2R, g = (oriG==null?0:oriG)*D2R;
+    const cA=Math.cos(a), sA=Math.sin(a), cB=Math.cos(b), sB=Math.sin(b),
+          cG=Math.cos(g), sG=Math.sin(g);
+    r = [ cA*cG - sA*sB*sG,  sA*cG + cA*sB*sG, -cB*sG ];
+    u = [-sA*cB,             cA*cB,             sB    ];
+    f = [-(cA*sG + sA*sB*cG), -(sA*sG - cA*sB*cG), -(cB*cG) ];
+  }else{
+    /* iPhone gives no absolute alpha, only webkitCompassHeading. Build the
+       axes with alpha zero and spin the set about vertical by that heading:
+       algebraically the same matrix, verified component by component. */
+    const b = (oriB==null?90:oriB)*D2R, g = (oriG==null?0:oriG)*D2R;
+    const cB=Math.cos(b), sB=Math.sin(b), cG=Math.cos(g), sG=Math.sin(g);
+    const d = ((oriHd==null ? (heading||0) : oriHd))*D2R, cd=Math.cos(d), sd=Math.sin(d);
+    const spin = v => [v[0]*cd + v[1]*sd, -v[0]*sd + v[1]*cd, v[2]];
+    r = spin([ cG,  sB*sG, -cB*sG ]);
+    u = spin([ 0,   cB,     sB    ]);
+    f = spin([-sG,  sB*cG, -cB*cG ]);
+  }
+  return smoothBasis(r, u, f);
+}
+/* Smoothing happens here, on the vectors, where it is safe. A unit vector
+   averages toward its neighbour the short way by construction; an angle in
+   degrees does not, which is the whole reason the labels were flying. */
+let _bR = null, _bU = null, _bF = null;
+function smoothBasis(r, u, f){
+  const k = _bF ? 0.35 : 1;
+  const mix = (o, n) => o ? [o[0]+(n[0]-o[0])*k, o[1]+(n[1]-o[1])*k, o[2]+(n[2]-o[2])*k] : n;
+  _bR = mix(_bR, r); _bU = mix(_bU, u); _bF = mix(_bF, f);
+  /* Re-orthogonalise: f is the one that must be exact, u is squared up
+     against it, and r is their cross product so the set stays rigid. */
+  const nz = v => { const m = Math.hypot(v[0],v[1],v[2]) || 1; return [v[0]/m, v[1]/m, v[2]/m]; };
+  const F = nz(_bF);
+  const d = dot3(_bU, F);
+  const U = nz([_bU[0]-F[0]*d, _bU[1]-F[1]*d, _bU[2]-F[2]*d]);
+  const R = [U[1]*F[2]-U[2]*F[1], U[2]*F[0]-U[0]*F[2], U[0]*F[1]-U[1]*F[0]];
+  return { r:[-R[0],-R[1],-R[2]], u:U, f:F };
+}
+const dot3 = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+const lensBearing = () => { const b = camBasis(); return (Math.atan2(b.f[0], b.f[1])/D2R + 360) % 360; };
+/* A mark lies on the ground, so it is a little below eye level from a
+   standing hunter and a long way below from a treestand. Near marks then sit
+   low in frame on their own rather than being nudged there by hand. */
+function markDir(brg, distM, eyeM){
+  const dip = Math.atan2(-eyeM, Math.max(distM, 1.5));
+  const a = brg*D2R, cp = Math.cos(dip);
+  return [Math.sin(a)*cp, Math.cos(a)*cp, Math.sin(dip)];
+}
+/* Field of view varies by phone and by which lens the browser hands over, so
+   it is adjustable. The defaults are reasoned for a portrait screen: a 4:3
+   sensor spanning about 66 degrees across, stood upright and then cropped at
+   the sides by object-fit cover, lands near 17 degrees either side of centre
+   and 33 above and below. The 31 and 24 this replaces were landscape
+   figures, which was its own source of drift. */
+function fovNow(){
+  const sc = parseFloat(localStorage.getItem('fovScale')) || 1;
+  return { h: 17*sc, v: 33*sc, scale: sc };
 }
 
 /* ════════════════ haptics ════════════════ */
@@ -781,7 +1017,11 @@ function startCompass(){
    to full strength, so the tail genuinely feels fainter than the head.
    Drifting falls away; arriving builds and lands. Opposite envelopes. */
 const PAT = {
-  drift:   [55,55,55,70,20,28,14,30,10],  // tap, tap, then trailing off
+  /* tap, tap, then a long tail that falls away. Each tail pulse is longer
+     than the last was short, so it reads as a tone fading rather than a
+     run of ticks; floor is 14 ms because under about 12 ms many motors
+     never spin up at all and the tail vanishes instead of fading. */
+  drift:   [55,55,55, 85, 60,40, 50,50, 40,60, 30,70, 20,80, 14],
   off:     [340],                         // one long buzz
   arrived: [40,55,40,55,40,70,300],       // burst that finishes long
   look:    [25,460,25]                    // tick ... pause ... tick
@@ -803,6 +1043,12 @@ const store = {
   set acoustic(v){ localStorage.setItem('acoustic', v ? 'on' : 'off'); },
   get marks(){ try{ return JSON.parse(localStorage.getItem('marks')||'[]'); }catch(e){ return []; } },
   set marks(v){ localStorage.setItem('marks', JSON.stringify(v)); },
+  get stands(){ try{ return JSON.parse(localStorage.getItem('stands')||'[]'); }catch(e){ return []; } },
+  set stands(v){ localStorage.setItem('stands', JSON.stringify(v)); },
+  get standId(){ return localStorage.getItem('standId')||''; },
+  set standId(v){ localStorage.setItem('standId', v); },
+  get arShow(){ return localStorage.getItem('arShow')||'both'; },
+  set arShow(v){ localStorage.setItem('arShow', v); },
   get conf(){ try{ return JSON.parse(localStorage.getItem('conf')||'null'); }catch(e){ return null; } },
   set conf(v){ v===null ? localStorage.removeItem('conf') : localStorage.setItem('conf', JSON.stringify(v)); }
 };
@@ -832,13 +1078,12 @@ function refreshLocation(){
       detail = 'You confirmed ' + conf.state + ' for this session. Tap below to change it.';
     } else if(names.length > 1){
       pendingChoice = [...set];
-      detail = 'Within ' + Math.round(nearest.dist) + ' m of the ' + names.join('/') +
+      detail = 'Within ' + fmtDist(nearest.dist) + ' of the ' + names.join('/') +
                ' line, so the strictest of them applies until you say which side you are on.';
     } else {
       const own = (names.length === 1) ? r.dists[names[0]] : null;
       const d = (own != null && isFinite(own)) ? own : (nearest ? nearest.dist : null);
-      if(d != null) detail = 'Nearest state line is about ' +
-        (d < 1500 ? Math.round(d) + ' m' : (d/1000).toFixed(1) + ' km') + ' away.';
+      if(d != null) detail = 'Nearest state line is about ' + fmtDist(d) + ' away.';
     }
     if(!r.inside.length && !r.near.length) detail = 'Not inside any state outline. Using the strict default.';
   } else {
@@ -852,8 +1097,10 @@ function refreshLocation(){
   let html =
     '<div style="font-size:15px;font-weight:600;margin-bottom:6px" class="'+(activeRules.tag?'ok':'amb')+'">'+
       (activeRules.tag ? 'Full capability here' : 'Phone-only mode here') + '</div>' +
-    '<div class="muted" style="line-height:1.55;white-space:pre-wrap">'+activeRules.note+'</div>' +
-    (detail ? '<div class="muted" style="margin-top:8px">'+detail+'</div>' : '');
+    // the border distance goes ABOVE the legal text: it changes as you walk,
+    // the statute does not, and nobody scrolls past six lines of code citation
+    (detail ? '<div style="margin-bottom:10px;font-size:14px;font-weight:500;color:#E3E7DC">'+detail+'</div>' : '') +
+    '<div class="muted" style="line-height:1.55;white-space:pre-wrap">'+activeRules.note+'</div>';
   if(pendingChoice){
     html += '<div style="margin-top:12px"><div class="muted" style="margin-bottom:7px">'+
       'Which side are you hunting today?</div>' +
@@ -1070,7 +1317,7 @@ el('gStop').onclick = () => { if(gTimer) clearInterval(gTimer); gTimer=null; el(
 function tickGuide(){
   const now = Date.now();
   el('gCourse').textContent = course!=null ? Math.round(course)+'°' : 'need to be walking';
-  el('gSpeed').textContent = speed!=null ? speed.toFixed(1)+' m/s' : '—';
+  el('gSpeed').textContent = speed!=null ? (speed*2.23694).toFixed(1)+' mph' : '—';
   if(course==null || (speed!=null && speed < 0.7)){
     el('gErr').textContent = '—';
     el('gFb').textContent = 'stand still = no heading';
@@ -1233,6 +1480,25 @@ function showQual(mk){
       buzz('look'); renderMarks(); showQual(cur);
     }catch(e){ el('photoMsg').textContent = 'could not save that photo: ' + e.message; }
   };
+  /* A picture from the gallery becomes this mark's face in the overlay, in
+     place of the drawn glyph. Kept small on purpose: it sits in localStorage
+     beside everything else, and a full photograph there would fill the quota
+     after a dozen marks. */
+  el('arPicBtn').textContent = mk.arPic ? 'Change the overlay picture' : 'Pick a picture for the overlay';
+  el('arPicBtn').onclick = () => el('arPicIn').click();
+  el('arPicIn').onchange = async ev => {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if(!f) return;
+    el('photoMsg').textContent = 'saving\u2026';
+    try{
+      const { thumb } = await shrink(f, 300, 0.7);
+      const M = store.marks, cur = M.find(x => x.id === mk.id);
+      if(cur){ cur.arPic = thumb; store.marks = M; }
+      el('photoMsg').textContent = 'overlay picture set';
+      buzz('look'); renderMarks(); showQual(cur);
+    }catch(e){ el('photoMsg').textContent = 'could not use that picture: ' + e.message; }
+  };
   el('markNote').value = mk.note || '';
   el('noteSave').onclick = () => {
     const M = store.marks, cur = M.find(x => x.id === mk.id);
@@ -1253,7 +1519,7 @@ function renderMarks(){
   const blood = M.find(m => m.type === 'blood');
   if(blood && pos){
     const d = metresBetween(pos, blood.pos), b = bearingTo(pos, blood.pos);
-    el('lastBlood').textContent = Math.round(d) + ' m at ' + Math.round(b) + '°';
+    el('lastBlood').textContent = fmtDist(d) + ' at ' + Math.round(b) + '°';
     el('lastBlood').className = 'val';
   } else {
     el('lastBlood').textContent = blood ? 'marked, no fix' : 'none yet';
@@ -1262,7 +1528,7 @@ function renderMarks(){
   el('markList').innerHTML = M.length
     ? M.map((m,i) => {
         const prev = M[i+1];
-        const gap = prev ? Math.round(metresBetween(m.pos, prev.pos)) + ' m from the one before'
+        const gap = prev ? fmtDist(metresBetween(m.pos, prev.pos)) + ' from the one before'
                          : 'first mark';
         const thumbs = (m.thumbs || []).map(t =>
           '<img src="' + t + '" style="width:54px;height:54px;object-fit:cover;border-radius:7px;' +
@@ -1307,6 +1573,20 @@ el('toBlood').onclick = () => {
 el('marksClear').onclick = () => { store.marks = []; el('qualCard').classList.add('hide'); renderMarks(); };
 el('marksGpx').onclick = async () => {
   const M = store.marks.slice().reverse();
+  /* Ranged landmarks ride along as waypoints so the range card survives
+     outside this app - onX and Gaia will show the oak where the oak is. */
+  const _st = curStand();
+  const RM = _st ? _st.marks.map(rm => ({
+    pos: standMarkPos(_st, rm), t: rm.t, type: 'ranged', id: rm.id,
+    label: (rm.label || 'landmark') + ' \u2014 ' + rangeText(_st, rm),
+    quals: [], note: 'Ranged from ' + (_st.name || 'stand') + ' on ' +
+           Math.round(rm.brg) + '\u00b0', photos: []
+  })) : [];
+  if(_st) RM.push({ pos: _st.pos, t: _st.t, type: 'ranged', id: _st.id,
+    label: (_st.name || 'Stand'), quals: [],
+    note: 'Stand position, ' + (_st.ht > 0 ? Math.round(_st.ht) + ' ft up' : 'ground level'),
+    photos: [] });
+  M.push(...RM);
   if(!M.length) return;
   const esc = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const gpx = '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -1360,7 +1640,6 @@ function addMarkAt(type, label, at, extra){
 
 /* ---- AR overlay ---- */
 let arOn = false, arStream = null, arRaf = null;
-const H_HALF_FOV = 31, V_HALF_FOV = 24;   // degrees, typical phone rear camera in portrait
 const angDiff = (a,b) => ((a - b + 540) % 360) - 180;
 
 function arTypeOptions(){
@@ -1398,35 +1677,76 @@ function arLoop(){
     el('arLabels').innerHTML = ''; return;
   }
   if(!pos){ head.textContent = 'Waiting for GPS'; el('arLabels').innerHTML = ''; return; }
-  head.textContent = Math.round(heading) + '°   ·   ' + store.marks.length + ' marks';
-  const tilt = (pitch == null) ? 0 : (pitch - 90);
-  const yBase = 50 + (tilt / V_HALF_FOV) * 50;
-  const html = store.marks.map(m => {
+  const B = camBasis();
+  const camHd = (Math.atan2(B.f[0], B.f[1])/D2R + 360) % 360;
+  const sa = (screen.orientation && screen.orientation.angle) || 0;
+  const land = sa === 90 || sa === 270;
+  const fv = fovNow(), HF = land ? fv.v : fv.h, VF = land ? fv.h : fv.v;
+  const cs = Math.cos(sa*D2R), sn = Math.sin(sa*D2R);
+  const _st = curStand(), eye = 1.6 + (_st ? _st.ht*0.3048 : 0);
+  head.textContent = Math.round(camHd) + '\u00b0   \u00b7   ' + arItems().length + ' in view';
+  const html = arItems().map((m, i) => {
     const d = metresBetween(pos, m.pos);
-    const dx = angDiff(bearingTo(pos, m.pos), heading);
-    if(Math.abs(dx) > H_HALF_FOV) return '';
-    const x = 50 + (dx / H_HALF_FOV) * 50;
-    const near = d < 40;
-    const y = Math.max(6, Math.min(78, yBase + (near ? 6 : 0)));
-    const col = m.type === 'blood' ? '#FF6A5A' : (SIGN_TYPES.some(z => z[0] === m.type) ? '#E8A86B' : '#8FC2E8');
-    return '<div data-id="' + m.id + '" style="position:absolute;left:' + x.toFixed(2) + '%;top:' +
+    const dir = markDir(bearingTo(pos, m.pos), d, eye);
+    const af = dot3(dir, B.f);
+    if(af <= 0.09) return '';                       // behind the lens, or edge on
+    const hx = Math.atan2(dot3(dir, B.r), af)/D2R;
+    const vy = Math.atan2(dot3(dir, B.u), af)/D2R;
+    const sx =  hx*cs + vy*sn;                      // into screen axes
+    const sy = -hx*sn + vy*cs;
+    if(Math.abs(sx) > HF*1.05 || Math.abs(sy) > VF*1.05) return '';
+    const x = Math.max(1, Math.min(99, 50 + (sx/HF)*50));
+    const y = Math.max(5, Math.min(84, 50 - (sy/VF)*50));
+    const art = m.pic
+      ? '<img src="' + m.pic + '" style="width:38px;height:38px;border-radius:9px;object-fit:cover;' +
+        'border:2px solid ' + m.col + ';box-shadow:0 1px 5px #000;display:block;margin:0 auto 3px">'
+      : '<div style="margin:0 auto 2px;line-height:0">' + iconSvg(m.icon, m.col, m.kind === 'bow' ? 38 : 30) + '</div>';
+    const sub = m.kind === 'range' ? m.sub : fmtDist(d);
+    return '<div data-ar="' + i + '" style="position:absolute;left:' + x.toFixed(2) + '%;top:' +
       y.toFixed(2) + '%;transform:translate(-50%,-50%);text-align:center;pointer-events:auto">' +
-      '<div style="width:12px;height:12px;border-radius:50%;background:' + col +
-        ';margin:0 auto 4px;box-shadow:0 0 0 2px rgba(0,0,0,.6)"></div>' +
-      '<div style="background:rgba(0,0,0,.62);border:1px solid ' + col +
-        ';border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap">' +
-        esc(m.label) + ' · ' + Math.round(d) + ' m' +
-        ((m.thumbs && m.thumbs.length) ? ' ▣' : '') + '</div></div>';
+      art +
+      '<div style="background:rgba(0,0,0,.66);border:1px solid ' + m.col +
+        ';border-radius:8px;padding:3px 8px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap">' +
+        esc(m.label || '') + ' \u00b7 <span style="color:' + m.col + '">' + sub + '</span>' + m.tag +
+      '</div></div>';
   }).join('');
   const layer = el('arLabels');
   if(layer.dataset.sig !== html){ layer.dataset.sig = html; layer.innerHTML = html;
-    layer.querySelectorAll('[data-id]').forEach(n => {
-      n.onclick = () => { const c = store.marks.find(x => x.id === +n.dataset.id);
-                          if(c){ arStop(); showQual(c); scrollTo(0,0); } };
+    const items = arItems();
+    layer.querySelectorAll('[data-ar]').forEach(n => {
+      n.onclick = () => {
+        const it = items[+n.dataset.ar];
+        if(!it || it.kind !== 'sign') return;        // only trail marks open a detail card
+        const c = store.marks.find(x => x.label === it.label && x.pos[0] === it.pos[0]);
+        if(c){ arStop(); showQual(c); scrollTo(0,0); }
+      };
     });
   }
 }
-el('arOpen').onclick = () => { el('arType').innerHTML = arTypeOptions(); arStart(); };
+function paintArShow(){
+  document.querySelectorAll('.arShow').forEach(b =>
+    b.classList.toggle('primary', b.dataset.show === store.arShow));
+}
+document.querySelectorAll('.arShow').forEach(b => b.onclick = () => {
+  store.arShow = b.dataset.show; paintArShow();
+  const l = el('arLabels'); if(l) l.dataset.sig = '';
+});
+/* One calibration per phone. Point at something you ranged: if the label
+   swings further than the object as you pan, the spread is set too narrow, so
+   widen it. Stored, so it is a once-ever job. */
+function paintFov(){
+  const f = fovNow();
+  el('fovOut').textContent = 'view spread ' + Math.round(f.h*2) + '\u00b0 wide' +
+    (Math.abs(f.scale - 1) < 0.01 ? '' : '  (' + f.scale.toFixed(2) + '\u00d7)');
+}
+function nudgeFov(mul){
+  const sc = Math.max(0.5, Math.min(2.2, fovNow().scale * mul));
+  localStorage.setItem('fovScale', String(sc));
+  paintFov(); const l = el('arLabels'); if(l) l.dataset.sig = '';
+}
+el('fovDn').onclick = () => nudgeFov(1/1.08);
+el('fovUp').onclick = () => nudgeFov(1.08);
+el('arOpen').onclick = () => { el('arType').innerHTML = arTypeOptions(); paintArShow(); paintFov(); arStart(); };
 el('arClose').onclick = arStop;
 function arLabelFor(t){
   const hit = SIGN_TYPES.concat(TERRAIN_TYPES).find(z => z[0] === t);
@@ -1443,18 +1763,313 @@ el('arMarkFar').onclick = () => {
   if(heading == null){ el('arMsg').textContent = 'No compass reading yet.'; return; }
   const yd = parseFloat(el('arYd').value);
   if(!(yd > 0)){ el('arMsg').textContent = 'Type the ranged distance in yards first.'; return; }
-  const t = el('arType').value, b = heading;
+  /* The same camera-axis correction as the overlay. This one matters more:
+     a mark saved on the wrong bearing is wrong for good, in the Sign list,
+     the log and the export, long after the phone has been put away. */
+  const t = el('arType').value, b = lensBearing();
   const at = projectPoint(pos, b, yd * YARD);
   addMarkAt(t, arLabelFor(t), at, { ranged:yd, rangedFrom:[pos[0],pos[1]], rangedBrg:Math.round(b) });
   el('arMsg').textContent = 'Marked ' + yd + ' yd out on ' + Math.round(b) + '°.';
 };
+
+/* ════════════════ clipart for the overlay ════════════════
+   Line art, not photographs, because a glyph at 30 px across a dark wood
+   reads instantly and a photograph of a tree does not. The bow is the one
+   that matters most: it is the only marker that answers "where was I
+   standing when I let it go", which is the question you ask once the blood
+   runs out and you want to start again from the beginning. */
+const ICON = {
+  bow:   '<path d="M7.6 2.6C3.4 6.6 3.4 17.4 7.6 21.4"/><circle cx="7.6" cy="3.4" r="1.5"/>' +
+         '<circle cx="7.6" cy="20.6" r="1.5"/><path d="M8.4 4.4 14.6 12 8.4 19.6"/>' +
+         '<path d="M4.6 12h15.8"/><path d="M17.8 9.6 20.4 12l-2.6 2.4"/>',
+  impact:'<circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="3"/>' +
+         '<path d="M12 1.4v3.2M12 19.4v3.2M1.4 12h3.2M19.4 12h3.2"/>',
+  blood: '<path d="M12 2.6c3.4 4.6 5.6 7.4 5.6 10.2a5.6 5.6 0 0 1-11.2 0C6.4 10 8.6 7.2 12 2.6z"/>',
+  hair:  '<path d="M4 20c2.6-5 4-9 3.4-14M9 20c2.4-5.4 3.2-10 2.4-15M14 20c2.2-5 3.6-8.6 5-11.6M18.4 20c1.4-3 2.2-5 3-6.6"/>',
+  bed:   '<ellipse cx="12" cy="13.6" rx="8.6" ry="5.4"/><path d="M6.6 9.4c2-2.4 8.8-2.4 10.8 0"/>',
+  track: '<path d="M10.4 4.2c1.6 2.8 1.8 7.2.6 10.4-1.8-1-3-4.4-2.6-7.6.2-1.6.8-2.6 2-2.8z"/>' +
+         '<path d="M15.2 6c1.4 2.6 1.4 6.6.2 9.4-1.6-1.2-2.4-4.4-1.8-7.2.2-1.4.8-2.2 1.6-2.2z"/>' +
+         '<path d="M8 18.6c2.6 1.6 5.6 1.6 8.2 0"/>',
+  rub:   '<path d="M9 21V5.6M15 21V7"/><path d="M9.2 10.6c2.4-1 4-1 5.6.2M9.2 14.2c2.4-1 4-1 5.6.2"/>' +
+         '<path d="M9 5.6c-.6-1.8.4-3.2 1.8-3.2M15 7c.8-1.6 2.2-2 3.4-1.2"/>',
+  gut:   '<path d="M8 20c-3-2.4-3.6-6.4-1.4-9 1.8-2.2 5-2.4 7-.6 1.6 1.4 1.8 3.8.4 5.2-1.2 1.2-3.2 1.2-4.2-.2-.8-1.2-.4-2.8.8-3.4"/>',
+  bone:  '<path d="M6.6 17.4 17.4 6.6"/><circle cx="5" cy="19" r="2.2"/><circle cx="7.4" cy="16.2" r="2"/>' +
+         '<circle cx="19" cy="5" r="2.2"/><circle cx="16.4" cy="7.6" r="2"/>',
+  arrow: '<path d="M3 21 20.4 3.6"/><path d="M14.6 3.6h5.8v5.8"/><path d="M3 21l1.4-4.4 3 3z"/>',
+  lastseen:'<path d="M1.8 12S5.6 5.4 12 5.4 22.2 12 22.2 12 18.4 18.6 12 18.6 1.8 12 1.8 12z"/>' +
+         '<circle cx="12" cy="12" r="3.2"/>',
+  trail: '<path d="M7 21c0-4 4-5.4 4-9s-3.4-4.4-3.4-7.6"/><path d="M14.6 21c0-3.4 2.8-4.6 2.8-7.4"/>',
+  downtree:'<path d="M2.6 16.4h16.8"/><path d="M3.4 16.4c3-2.6 9.4-3.4 15-2.2"/>' +
+         '<path d="M19.4 11.4c1.6 1 2 3.2 1.2 5M6 13.8l-2 2.6M11 13l-1.4 3.4"/>',
+  stump: '<path d="M6.4 11.6h11.2v7.2a1.6 1.6 0 0 1-1.6 1.6H8a1.6 1.6 0 0 1-1.6-1.6z"/>' +
+         '<ellipse cx="12" cy="11.6" rx="5.6" ry="2.4"/><ellipse cx="12" cy="11.6" rx="2.2" ry="1"/>',
+  branch:'<path d="M3 19 11 11"/><path d="M11 11 15 13.4M11 11 13.6 6.6M15 13.4 20.6 10"/>',
+  water: '<path d="M2.6 9c3-2.6 5.4 2 8.4-.4s5.4 2 8.4-.4"/><path d="M2.6 14.4c3-2.6 5.4 2 8.4-.4s5.4 2 8.4-.4"/>' +
+         '<path d="M2.6 19.8c3-2.6 5.4 2 8.4-.4s5.4 2 8.4-.4"/>',
+  fence: '<path d="M5 20V7.4l3-2 3 2 3-2 3 2V20"/><path d="M3.4 11.6h17.2M3.4 15.6h17.2"/>',
+  tree:  '<path d="M12 21v-5"/><path d="M12 2.6 5.4 11h13.2z"/><path d="M12 7.6 6.8 16h10.4z"/>',
+  post:  '<path d="M12 21V6.6"/><path d="M8.6 6.6h6.8l-1.4-3.4H10z"/>',
+  rock:  '<path d="M2.8 17.4 7 8.6l5.4-3 6.8 4.4 2 7.4z"/><path d="M7 8.6l5.4 7.6M12.4 5.6l-.4 4.6"/>',
+  checked:'<circle cx="12" cy="12" r="9"/><path d="M7.6 12.2l3 3 5.8-6"/>',
+  deadend:'<circle cx="12" cy="12" r="9"/><path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6"/>',
+  object:'<rect x="5" y="5" width="14" height="14" rx="2.4"/><path d="M9 12h6"/>',
+  pin:   '<path d="M12 21.4s6.6-6.2 6.6-11.2A6.6 6.6 0 0 0 5.4 10.2C5.4 15.2 12 21.4 12 21.4z"/>' +
+         '<circle cx="12" cy="9.8" r="2.4"/>'
+};
+/* which glyph goes with which mark type */
+const ICON_FOR = { blood:'blood', hair:'hair', bed:'bed', track:'track', rub:'rub', gut:'gut',
+  bone:'bone', arrow:'arrow', lastseen:'lastseen', trail:'trail', downtree:'downtree',
+  stump:'stump', branch:'branch', water:'water', fence:'fence', object:'object',
+  checked:'checked', deadend:'deadend' };
+/* a ranged landmark has no type, only a name the hunter typed, so guess from it */
+const GUESS = [[/oak|maple|pine|hemlock|cedar|birch|tree|snag/i,'tree'],
+  [/stump/i,'stump'], [/post|corner|fence|wire/i,'fence'], [/rock|boulder|ledge/i,'rock'],
+  [/creek|stream|brook|water|pond|spring|river/i,'water'], [/trail|crossing|run|path/i,'trail'],
+  [/blowdown|deadfall|downed|log/i,'downtree'], [/scrape|rub/i,'rub'],
+  [/feeder|bait|pile|block|stake|flag|marker/i,'post'], [/stand|blind|ladder|tower/i,'post']];
+function guessIcon(label){
+  for(const [re,k] of GUESS) if(re.test(label||'')) return k;
+  return 'pin';
+}
+function iconSvg(key, col, px){
+  const body = ICON[key] || ICON.pin;
+  return '<svg width="'+px+'" height="'+px+'" viewBox="0 0 24 24" fill="none" stroke="'+col+
+    '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" ' +
+    'style="filter:drop-shadow(0 1px 2px #000) drop-shadow(0 0 3px #000)">'+body+'</svg>';
+}
+
+/* ════════════════ the stand and its ranged landmarks ════════════════
+   The number the rangefinder gave is stored as the truth and never
+   recomputed. Deriving it back out of two GPS fixes would make "thirty two
+   yards" wander five yards either way every time the fix twitched, and a
+   range card you cannot trust is worse than no range card.
+
+   Line of sight is what you measured and what the arrow flies. The number
+   you hold for is the horizontal distance, because the drop happens over
+   the ground track - which is what a rangefinder's angle mode gives you.
+   From twenty feet up they are a yard apart at fifteen yards, so both get
+   shown rather than quietly picking one. */
+const STAND_COL = '#6FD08C';
+function horizYd(losYd, htFt){
+  const h = (htFt||0) / 3;                      // feet to yards
+  if(!(losYd > 0) || h <= 0) return losYd;
+  return losYd > h ? Math.sqrt(losYd*losYd - h*h) : 0;
+}
+function curStand(){
+  const id = store.standId;
+  return id ? (store.stands.find(s => s.id === id) || null) : null;
+}
+function putStand(st){
+  const S = store.stands, i = S.findIndex(x => x.id === st.id);
+  if(i < 0) S.unshift(st); else S[i] = st;
+  store.stands = S;
+}
+function standMarkPos(st, rm){
+  return projectPoint(st.pos, rm.brg, horizYd(rm.yd, st.ht) * YARD);
+}
+function rangeText(st, rm){
+  const h = horizYd(rm.yd, st.ht);
+  return (st.ht > 0 && Math.abs(h - rm.yd) >= 0.5)
+    ? Math.round(rm.yd) + ' yd · hold ' + Math.round(h)
+    : Math.round(rm.yd) + ' yd';
+}
+
+function renderStand(){
+  const st = curStand();
+  el('standNone').classList.toggle('hide', !!st);
+  el('standHas').classList.toggle('hide', !st);
+  ['standAddCard','standDialCard','standListCard'].forEach(k =>
+    el(k).classList.toggle('hide', !st));
+  const bank = store.stands.filter(s => !st || s.id !== st.id);
+  el('standBankCard').classList.toggle('hide', bank.length === 0);
+  renderStandBank(bank);
+  if(!st) return;
+  el('standWho').textContent = st.name || 'unnamed';
+  el('standHtOut').textContent = st.ht > 0 ? Math.round(st.ht) + ' ft up' : 'on the ground';
+  el('standAcc').textContent = st.acc == null ? 'unknown' : '±' + fmtFeet(st.acc);
+  el('standN').textContent = st.marks.length;
+  renderStandList(st);
+  renderStandDial(st);
+}
+function renderStandList(st){
+  if(!st.marks.length){
+    el('standList').innerHTML = '<span class="muted">Nothing ranged yet.</span>'; return;
+  }
+  const byBrg = st.marks.slice().sort((a,b) => a.brg - b.brg);
+  el('standList').innerHTML = byBrg.map(rm =>
+    '<div class="row" style="align-items:flex-start">' +
+      '<span style="display:flex;gap:9px;align-items:center;min-width:0">' +
+        (rm.pic ? '<img src="' + rm.pic + '" style="width:30px;height:30px;border-radius:6px;' +
+                  'object-fit:cover;border:1px solid ' + STAND_COL + '">'
+                : iconSvg(rm.icon || guessIcon(rm.label), STAND_COL, 24)) +
+        '<span style="min-width:0">' +
+          '<span class="lbl" style="display:block">' + esc(rm.label || 'landmark') + '</span>' +
+          '<span class="muted" style="font-size:12px">' + Math.round(rm.brg) + '°' +
+          (rm.pic ? ' · photo' : '') + '</span>' +
+        '</span>' +
+      '</span>' +
+      '<span style="text-align:right;white-space:nowrap">' +
+        '<span class="val" style="display:block">' + rangeText(st, rm) + '</span>' +
+        '<button data-rmpic="' + rm.id + '" style="width:auto;padding:3px 7px;font-size:11px;margin:4px 0 0">Picture</button> ' +
+        '<button data-rmdel="' + rm.id + '" class="danger" style="width:auto;padding:3px 7px;font-size:11px;margin:4px 0 0">Remove</button>' +
+      '</span>' +
+    '</div>').join('');
+  el('standList').querySelectorAll('[data-rmdel]').forEach(b => b.onclick = () => {
+    const s = curStand(); s.marks = s.marks.filter(x => String(x.id) !== b.dataset.rmdel);
+    putStand(s); renderStand();
+  });
+  el('standList').querySelectorAll('[data-rmpic]').forEach(b => b.onclick = () => {
+    rmPicFor = b.dataset.rmpic; el('rmPicIn').click();
+  });
+}
+function renderStandDial(st){
+  const R = 150, C = 165, pad = 15;
+  const maxY = Math.max(60, Math.ceil(Math.max(0, ...st.marks.map(m => m.yd)) / 20) * 20);
+  const rr = yd => pad + (yd / maxY) * (R - pad);
+  const pt = (yd, brg) => {
+    const a = (brg - 90) * D2R, r = rr(Math.min(yd, maxY));
+    return [C + r * Math.cos(a), C + r * Math.sin(a)];
+  };
+  let g = '';
+  for(const yd of [maxY/3, 2*maxY/3, maxY]){
+    g += '<circle cx="' + C + '" cy="' + C + '" r="' + rr(yd).toFixed(1) +
+         '" fill="none" stroke="#2E3A2C" stroke-width="1"/>' +
+         '<text x="' + (C + 3) + '" y="' + (C - rr(yd) + 12).toFixed(1) +
+         '" fill="#6D7A68" font-size="10">' + Math.round(yd) + '</text>';
+  }
+  g += '<path d="M' + C + ' ' + (C - R) + 'v' + (2*R) + 'M' + (C - R) + ' ' + C + 'h' + (2*R) +
+       '" stroke="#232D22" stroke-width="1"/>';
+  ['N','E','S','W'].forEach((lab, i) => {
+    const [x, y] = pt(maxY * 1.085, i * 90);
+    g += '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" fill="#8A9684" font-size="11" ' +
+         'font-weight="700" text-anchor="middle">' + lab + '</text>';
+  });
+  if(heading != null){
+    const [hx, hy] = pt(maxY * 0.9, heading);
+    g += '<path d="M' + C + ' ' + C + 'L' + hx.toFixed(1) + ' ' + hy.toFixed(1) +
+         '" stroke="#E8873A" stroke-width="2.2" stroke-linecap="round" opacity=".85"/>';
+  }
+  g += '<circle cx="' + C + '" cy="' + C + '" r="4.5" fill="#E8873A"/>';
+  st.marks.forEach(rm => {
+    const [x, y] = pt(rm.yd, rm.brg);
+    const flip = x > C;
+    g += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4" fill="' + STAND_COL + '"/>' +
+      '<text x="' + (x + (flip ? -7 : 7)).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" fill="#D8E0D4" ' +
+      'font-size="11" font-weight="600" text-anchor="' + (flip ? 'end' : 'start') + '">' +
+      esc((rm.label || '').slice(0, 13)) + '</text>' +
+      '<text x="' + (x + (flip ? -7 : 7)).toFixed(1) + '" y="' + (y + 7).toFixed(1) + '" fill="' + STAND_COL + '" ' +
+      'font-size="11" font-weight="700" text-anchor="' + (flip ? 'end' : 'start') + '">' +
+      Math.round(horizYd(rm.yd, st.ht)) + '</text>';
+  });
+  el('standDial').innerHTML = '<svg viewBox="0 0 330 330" style="width:100%;height:auto">' + g + '</svg>';
+}
+function renderStandBank(bank){
+  el('standBank').innerHTML = bank.map(s =>
+    '<div class="row"><span class="lbl">' + esc(s.name || 'unnamed') + '</span>' +
+    '<span style="text-align:right;white-space:nowrap"><span class="val">' + s.marks.length + ' ranged</span> ' +
+    '<button data-stuse="' + s.id + '" style="width:auto;padding:3px 8px;font-size:11px;margin-left:6px">Sit here</button>' +
+    '</span></div>').join('');
+  el('standBank').querySelectorAll('[data-stuse]').forEach(b => b.onclick = () => {
+    store.standId = b.dataset.stuse; renderStand(); scrollTo(0, 0);
+  });
+}
+
+el('standSet').onclick = () => {
+  if(!pos){ el('standSetMsg').textContent = 'No GPS fix yet — ask for sensors on the Where tab.'; return; }
+  const st = { id: 's' + Date.now(), name: (el('standName').value || '').trim(),
+               ht: parseFloat(el('standHt').value) || 0,
+               pos: [pos[0], pos[1]], acc: posAcc, t: Date.now(), marks: [] };
+  putStand(st); store.standId = st.id;
+  el('standName').value = ''; el('standHt').value = '';
+  buzz('look'); renderStand();
+};
+el('standLeave').onclick = () => { store.standId = ''; renderStand(); };
+el('rmGrab').onclick = () => {
+  if(heading == null){ el('rmMsg').textContent = 'No compass reading yet.'; return; }
+  el('rmBrg').value = Math.round(lensBearing());
+};
+el('rmAdd').onclick = () => {
+  const st = curStand(); if(!st) return;
+  const yd = parseFloat(el('rmYd').value), brg = parseFloat(el('rmBrg').value);
+  if(!(yd > 0)){ el('rmMsg').textContent = 'Type what the rangefinder read.'; return; }
+  if(!(brg >= 0 && brg <= 360)){ el('rmMsg').textContent = 'Type a bearing, or tap the button to use the way you are facing.'; return; }
+  const label = (el('rmLabel').value || '').trim() || 'landmark';
+  st.marks.push({ id: 'r' + Date.now(), label, yd, brg: brg % 360,
+                  icon: guessIcon(label), pic: null, t: Date.now() });
+  putStand(st);
+  el('rmLabel').value = ''; el('rmYd').value = ''; el('rmBrg').value = '';
+  el('rmMsg').textContent = label + ' added at ' + Math.round(yd) + ' yd.';
+  buzz('look'); renderStand();
+};
+let rmPicFor = null;
+el('rmPicIn').onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if(!f || !rmPicFor) return;
+  try{
+    const { thumb } = await shrink(f, 300, 0.7);
+    const st = curStand(), rm = st.marks.find(x => String(x.id) === rmPicFor);
+    if(rm){ rm.pic = thumb; putStand(st); renderStand(); }
+  }catch(err){ el('rmMsg').textContent = String(err.message || err); }
+  rmPicFor = null;
+};
+el('bowPicIn').onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if(!f) return;
+  try{ const { thumb } = await shrink(f, 300, 0.7);
+       localStorage.setItem('bowPic', thumb); renderBowPic(); }
+  catch(err){ el('bowMsg').textContent = String(err.message || err); }
+};
+function renderBowPic(){
+  const p = localStorage.getItem('bowPic');
+  el('bowPrev').innerHTML = p
+    ? '<img src="' + p + '" style="width:46px;height:46px;border-radius:8px;object-fit:cover;border:1px solid #4A5A46">'
+    : iconSvg('bow', '#E8A86B', 40);
+  el('bowClear').classList.toggle('hide', !p);
+  el('bowMsg').textContent = p ? 'Your bow shows at the shot position.' : 'The drawn bow shows at the shot position.';
+}
+el('bowPick').onclick = () => el('bowPicIn').click();
+el('bowClear').onclick = () => { localStorage.removeItem('bowPic'); renderBowPic(); };
+
+/* ════════════════ what the overlay draws ════════════════
+   Three sources, one list: the trail you are marking now, the landmarks you
+   ranged before the hunt, and where the shot happened. */
+function arItems(){
+  const show = store.arShow, out = [];
+  if(show !== 'stand'){
+    store.marks.forEach(m => out.push({
+      pos: m.pos, label: m.label, sub: null, kind: 'sign',
+      col: m.type === 'blood' ? '#FF6A5A'
+         : (SIGN_TYPES.some(z => z[0] === m.type) ? '#E8A86B' : '#8FC2E8'),
+      icon: ICON_FOR[m.type] || 'pin',
+      pic: m.arPic || null,
+      tag: (m.thumbs && m.thumbs.length) ? '▣' : ''
+    }));
+  }
+  if(show !== 'sign'){
+    const st = curStand();
+    if(st) st.marks.forEach(rm => out.push({
+      pos: standMarkPos(st, rm), label: rm.label, sub: rangeText(st, rm), kind: 'range',
+      col: STAND_COL, icon: rm.icon || guessIcon(rm.label), pic: rm.pic || null, tag: ''
+    }));
+    const sh = store.log[0];
+    if(sh && sh.pos){
+      out.push({ pos: sh.pos, label: 'Shot from here', sub: null, kind: 'bow',
+                 col: '#E8A86B', icon: 'bow', pic: localStorage.getItem('bowPic'), tag: '' });
+      if(sh.brg != null && sh.yd > 0) out.push({
+        pos: projectPoint(sh.pos, sh.brg, sh.yd * YARD), label: 'Impact',
+        sub: Math.round(sh.yd) + ' yd', kind: 'impact',
+        col: '#FFC65A', icon: 'impact', pic: null, tag: '' });
+    }
+  }
+  return out;
+}
 
 /* ════════════════ chrome ════════════════ */
 document.querySelectorAll('nav button').forEach(b=>{
   b.onclick = () => {
     document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));
     b.classList.add('on');
-    ['status','cal','shoot','sign','log','guide'].forEach(v=>
+    ['status','cal','shoot','sign','stand','log','guide'].forEach(v=>
       el('v-'+v).classList.toggle('hide', v!==b.dataset.v));
     scrollTo(0,0);
   };
@@ -1490,7 +2105,7 @@ el('btnPerm').onclick = async () => {
     el('btnPerm').textContent = 'Sensors unavailable on this address';
     el('btnPerm').disabled = true;
   }
-  buildMarkButtons(); renderMarks();
+  buildMarkButtons(); renderMarks(); renderStand(); renderBowPic(); paintArShow();
   refreshCal(); refreshLog(); refreshLocation();
 })();
 </script>
