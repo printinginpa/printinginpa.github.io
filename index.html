@@ -445,7 +445,7 @@ function tolFor(name, acc){
 }
 /* Returns {inside:[names], near:[{name,dist,tol}]} */
 function locate(lon, lat, acc){
-  const inside=[], near=[];
+  const inside=[], near=[], dists={};
   for(const name in STATES){
     const tol = tolFor(name, acc), pad = (tol+200)/90000;
     let isIn=false, best=Infinity;
@@ -457,11 +457,12 @@ function locate(lon, lat, acc){
       if(pip(lon, lat, ring)) isIn = true;
       best = Math.min(best, ringDist(lon, lat, ring));
     }
+    if(best < Infinity) dists[name] = best;
     if(isIn) inside.push(name);
     if(best <= tol) near.push({name, dist:best, tol});
   }
   near.sort((a,b)=>a.dist-b.dist);
-  return {inside, near};
+  return {inside, near, dists};
 }
 function rulesFor(names){
   if(!names.length) return {...RULES._default, name:'Unknown'};
@@ -613,7 +614,7 @@ function findTransients(x, sr){
       }
       let o=i; while(o>0 && ratio[o] > 2) o--;
       groups.push({t:o*hop/sr, strength:peak});
-      i = j + Math.round(0.04*sr/hop);
+      i = j + Math.round(0.12*sr/hop);   // re-arm: collapse reverb tails into one onset
     } else i++;
   }
   return {groups, e, hop, ratio};
@@ -623,11 +624,14 @@ function analyse(x, sr){
   if(groups.length < 2) return {groups, e, hop, bow:null, cands:[]};
   let bow = groups[0];
   for(const g of groups.slice(0,3)) if(g.t < bow.t) bow = g;
-  const cands = groups
+  let cands = groups
     .map(g => ({t:g.t, dt:g.t-bow.t, strength:g.strength}))
-    .filter(g => g.dt >= 0.10 && g.dt <= 1.20)
-    .sort((a,b)=>a.dt-b.dt);
-  return {groups, e, hop, bow, cands};
+    .filter(g => g.dt >= 0.10 && g.dt <= 1.20);
+  const total = cands.length;
+  if(cands.length > 6)                       // keep the strongest few, back in time order
+    cands = cands.slice().sort((a,b)=>b.strength-a.strength).slice(0,6);
+  cands.sort((a,b)=>a.dt-b.dt);
+  return {groups, e, hop, bow, cands, total};
 }
 
 function toWav(x, sr){
@@ -696,9 +700,13 @@ async function saveWavZip(float32, sr, base){
 }
 
 /* ════════════════ drawing ════════════════ */
-function drawWave(cv, x, sr, bowT, marks, sel){
+function drawWave(cv, x, sr, bowT, marks, sel, tries){
   const dpr = devicePixelRatio||1;
   const W = cv.clientWidth, H = cv.height;
+  if(!W){                      // container still hidden or not laid out yet
+    if((tries||0) < 30) requestAnimationFrame(() => drawWave(cv, x, sr, bowT, marks, sel, (tries||0)+1));
+    return;
+  }
   cv.width = W*dpr; cv.style.height = H+'px'; cv.height = H*dpr;
   const g = cv.getContext('2d'); g.scale(dpr,dpr);
   g.fillStyle='#13160F'; g.fillRect(0,0,W,H);
@@ -745,6 +753,14 @@ function startGps(){
     el('sGps').textContent = 'denied'; el('sGps').className='val no';
   }, {enableHighAccuracy:true, maximumAge:2000, timeout:20000});
 }
+let _hx = 0, _hy = 0, _hSeen = false;
+function smoothHeading(hd){
+  const a = hd * D2R, k = _hSeen ? 0.06 : 1;
+  _hx = _hx * (1 - k) + Math.cos(a) * k;
+  _hy = _hy * (1 - k) + Math.sin(a) * k;
+  _hSeen = true;
+  return (Math.atan2(_hy, _hx) / D2R + 360) % 360;
+}
 function startCompass(){
   const h = ev => {
     let hd = null;
@@ -752,14 +768,24 @@ function startCompass(){
     else if(ev.alpha != null) hd = (360 - ev.alpha) % 360;
     if(ev.beta != null) pitch = ev.beta;
     if(ev.gamma != null) roll = ev.gamma;
-    if(hd != null){ heading = hd; el('sCmp').textContent = Math.round(hd)+'°'; el('sCmp').className='val ok'; }
+    if(hd != null){ heading = smoothHeading(hd); el('sCmp').textContent = Math.round(hd)+'°'; el('sCmp').className='val ok'; }
   };
   window.addEventListener('deviceorientationabsolute', h, true);
   window.addEventListener('deviceorientation', h, true);
 }
 
 /* ════════════════ haptics ════════════════ */
-const PAT = { drift:[70], off:[320], arrived:[60,80,60,80,60], look:[50,70,50] };
+/* Four shapes a person can tell apart without counting anything.
+   The Vibration API has no amplitude control, so a fade is faked: pulses
+   get shorter and gaps get wider, and a motor given 10 ms never spins up
+   to full strength, so the tail genuinely feels fainter than the head.
+   Drifting falls away; arriving builds and lands. Opposite envelopes. */
+const PAT = {
+  drift:   [55,55,55,70,20,28,14,30,10],  // tap, tap, then trailing off
+  off:     [340],                         // one long buzz
+  arrived: [40,55,40,55,40,70,300],       // burst that finishes long
+  look:    [25,460,25]                    // tick ... pause ... tick
+};
 function buzz(name){ if(navigator.vibrate) navigator.vibrate(PAT[name]||[60]); }
 
 /* ════════════════ app state ════════════════ */
@@ -808,10 +834,11 @@ function refreshLocation(){
       pendingChoice = [...set];
       detail = 'Within ' + Math.round(nearest.dist) + ' m of the ' + names.join('/') +
                ' line, so the strictest of them applies until you say which side you are on.';
-    } else if(nearest){
-      detail = 'Nearest state line is about ' + (nearest.dist < 1500
-        ? Math.round(nearest.dist) + ' m' : (nearest.dist/1000).toFixed(1) + ' km') +
-        ' away' + (nearest.name !== names[0] ? ' (' + nearest.name + ')' : '') + '.';
+    } else {
+      const own = (names.length === 1) ? r.dists[names[0]] : null;
+      const d = (own != null && isFinite(own)) ? own : (nearest ? nearest.dist : null);
+      if(d != null) detail = 'Nearest state line is about ' +
+        (d < 1500 ? Math.round(d) + ' m' : (d/1000).toFixed(1) + ' km') + ' away.';
     }
     if(!r.inside.length && !r.near.length) detail = 'Not inside any state outline. Using the strict default.';
   } else {
@@ -973,7 +1000,8 @@ function renderShot(idx){
   shotIdx = idx;
   shotPick = scored[idx];
   const ranged = parseFloat(el('rangedYd').value);
-  drawWave(el('shotWave'), shotBuf, sr, shotRes.bow.t, scored, idx);
+  el('shotOut').classList.remove('hide');   // must precede drawWave: a hidden
+  drawWave(el('shotWave'), shotBuf, sr, shotRes.bow.t, scored, idx);  // canvas measures 0 wide
   el('shotCands').innerHTML = scored.map((s,i)=>
     '<span class="pill '+(i===idx?'sel':'')+'" data-i="'+i+'">'+(i+1)+' · '+
     (s.dt*1000).toFixed(0)+' ms · '+s.yd.toFixed(0)+' yd</span>').join('');
@@ -988,7 +1016,8 @@ function renderShot(idx){
       ? '<div class="stat">'+shotPick.yd.toFixed(1)+' <small>yards</small></div>'
       : '<div class="muted" style="margin-bottom:8px;line-height:1.5">Distance estimate is switched off. Timing and the recording are still here.</div>')+
     '<div class="row"><span class="lbl">Gap bow to impact</span><span class="val">'+(shotPick.dt*1000).toFixed(0)+' ms</span></div>'+
-    '<div class="row"><span class="lbl">Candidates seen</span><span class="val">'+scored.length+
+    '<div class="row"><span class="lbl">Candidates seen</span><span class="val">'+
+      (shotRes.total > scored.length ? scored.length+' of '+shotRes.total : scored.length)+
       (idx===shotAuto?'':' <span class="amb">(corrected)</span>')+'</span></div>'+
     (store.acoustic ? '<div class="row"><span class="lbl">Ignoring deceleration</span><span class="val muted">'+naive.toFixed(1)+' yd</span></div>' : '')+
     (store.cal ? '' : '<div class="row"><span class="lbl amb">Not calibrated</span><span class="val amb">using defaults</span></div>')+
