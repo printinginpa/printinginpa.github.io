@@ -71,7 +71,21 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
 #arDockIn{transition:opacity .18s}
 #arDock.down #arDockIn{opacity:0;pointer-events:none}
 
+#mapDock{position:absolute;left:0;right:0;bottom:0;
+  padding:0 12px calc(12px + env(safe-area-inset-bottom));
+  background:linear-gradient(transparent,rgba(0,0,0,.8) 16%);
+  transition:transform .22s cubic-bezier(.22,.7,.3,1);touch-action:none}
+#mapDock.down{transform:translateY(calc(100% - 28px))}
+#mapGrab{padding:9px 0 7px;display:flex;justify-content:center;cursor:grab;
+  user-select:none;-webkit-user-select:none}
+#mapGrabBar{width:46px;height:4px;border-radius:2px;background:#C9CFC3;opacity:.75;
+  box-shadow:0 1px 3px #000}
+#mapDockIn{transition:opacity .18s}
+#mapDock.down #mapDockIn{opacity:0;pointer-events:none}
+
 @media (orientation:landscape) and (max-height:560px){
+  #mapDock{right:auto;width:66%;max-width:580px}
+  #mapDock button{padding:7px!important;font-size:11px!important}
   /* Sideways there is almost no height to spare, so everything shrinks and
      the dock only takes the left half, leaving the rest of the frame clear. */
   #arDock{right:auto;width:62%;max-width:560px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
@@ -342,7 +356,14 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
     <div class="row"><span class="lbl">Marks dropped</span><span id="markCount" class="val">0</span></div>
     <div class="row"><span class="lbl">Last blood</span><span id="lastBlood" class="val muted">none yet</span></div>
     <button id="toBlood" style="margin-top:11px">Guide me back to last blood</button>
-    <button id="arOpen" class="primary" style="margin-top:9px">Look around \u2014 camera overlay</button>
+    <button id="arOpen" class="primary" style="margin-top:9px">Look around — camera overlay</button>
+    <button id="mapOpen" style="margin-top:9px">Overview map — where you have been</button>
+    <button id="shOpen" style="margin-top:9px">Search with me — QR for a helper</button>
+    <div class="row" style="margin-top:9px"><span class="lbl">Swept</span><span id="covStat" class="val">—</span></div>
+    <div class="grid2" style="margin-top:9px">
+      <button id="covBtn">Recording sweep</button>
+      <button id="covClr" class="danger">Clear sweep</button>
+    </div>
   </div>
 
   <div class="card">
@@ -449,9 +470,78 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
 </section>
 
 
+<div id="shareView" class="hide" style="position:fixed;inset:0;z-index:60;background:#0E120C;
+     overflow:auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom))">
+  <div style="max-width:430px;margin:0 auto">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:13px">
+      <h2 style="flex:1;margin:0">Search together</h2>
+      <button id="shClose" style="width:auto;padding:9px 15px">Close</button>
+    </div>
+    <div class="grid2">
+      <button id="shInvite" class="primary">Invite them</button>
+      <button id="shCov">Hand over my sweep</button>
+    </div>
+    <div class="card" style="margin-top:12px;text-align:center">
+      <div id="shQr" style="line-height:0;display:inline-block;border-radius:10px;overflow:hidden"></div>
+      <div id="shNote" class="muted" style="margin-top:11px;line-height:1.55;text-align:left"></div>
+    </div>
+    <div class="card">
+      <label>Or send the link</label>
+      <input id="shLink" readonly style="font-size:11px">
+      <div class="grid2" style="margin-top:9px">
+        <button id="shCopy">Copy link</button>
+        <button id="shSend">Send it</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Take theirs</h2>
+      <div class="muted" style="line-height:1.55;margin-bottom:10px">
+        Easiest way: open your phone&rsquo;s own camera and point it at their code. It opens
+        the link and the search loads. The button below only works on browsers that can
+        scan for themselves.
+      </div>
+      <video id="shVid" class="hide" playsinline muted
+             style="width:100%;border-radius:10px;margin-bottom:9px;background:#000"></video>
+      <button id="shScan">Scan their code here</button>
+      <div id="shMsg" class="muted" style="margin-top:9px"></div>
+    </div>
+    <div class="muted" style="line-height:1.55">
+      Nothing goes to a server and nothing needs signal. Swept ground merges by union,
+      so it does not matter who scans whom, in what order, or how many times over.
+    </div>
+  </div>
+</div>
+
+<div id="mapView" class="hide" style="position:fixed;inset:0;z-index:50;background:#12170F">
+  <canvas id="mapCv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas>
+  <div style="position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;
+       display:flex;gap:9px;align-items:flex-start;pointer-events:none">
+    <div id="mapStat" style="flex:1;font-size:12px;font-weight:600;color:#E6EADF;
+         text-shadow:0 1px 4px #000;padding-top:9px"></div>
+    <button id="mapClose" style="width:auto;pointer-events:auto;padding:9px 15px">Close</button>
+  </div>
+  <div id="mapDock">
+    <div id="mapGrab"><div id="mapGrabBar"></div></div>
+    <div id="mapDockIn">
+      <div style="display:flex;gap:6px">
+        <button id="mapFollowB" class="primary" style="flex:1;padding:9px;font-size:12px">Follow me</button>
+        <button id="mapGaps" class="primary" style="flex:1;padding:9px;font-size:12px">Show gaps</button>
+        <button id="mapSat" style="flex:1;padding:9px;font-size:12px">Aerial</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:7px">
+        <button id="mapOut" style="flex:0 0 auto;width:auto;padding:9px 16px;font-size:14px">&minus;</button>
+        <button id="mapIn" style="flex:0 0 auto;width:auto;padding:9px 16px;font-size:14px">+</button>
+        <button id="mapShare" style="flex:1;padding:9px;font-size:12px">Search with me</button>
+        <button id="mapExt" style="flex:1;padding:9px;font-size:12px">Open in Maps</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="arView" class="hide" style="position:fixed;inset:0;z-index:50;background:#000">
   <video id="arVid" playsinline muted autoplay
          style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
+  <canvas id="arGnd" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
   <div id="arLabels" style="position:absolute;inset:0;overflow:hidden"></div>
   <div style="position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;
               border:2px solid rgba(232,135,58,.9);border-radius:50%"></div>
@@ -492,6 +582,7 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
       <button class="arShow" data-show="both" style="flex:1;padding:8px;font-size:12px">Everything</button>
       <button class="arShow" data-show="sign" style="flex:1;padding:8px;font-size:12px">Trail only</button>
       <button class="arShow" data-show="stand" style="flex:1;padding:8px;font-size:12px">Ranges only</button>
+      <button id="arGndB" class="primary" style="flex:1;padding:8px;font-size:12px">Ground</button>
     </div>
     <div id="arMsg" style="margin-top:8px;font-size:12px;color:#CFC6B4;text-align:center;
          text-shadow:0 1px 3px #000">Range it, point the circle at it, tap.</div>
@@ -907,6 +998,15 @@ function startGps(){
     el('sGps').textContent = '\u00b1'+fmtFeet(posAcc);
     el('sGps').className='val ok';
     refreshLocation(); renderMarks();
+    paintCoverage();
+    const T = store.track;
+    if(!T.length || metresBetween(pos, T[T.length-1]) > 4){
+      T.push([pos[0], pos[1]]);
+      if(T.length > 4000) T.shift();
+      store.track = T;
+    }
+    paintCov();
+    if(!el('mapView').classList.contains('hide')) drawMap();
   }, e=>{
     el('sGps').textContent = 'denied'; el('sGps').className='val no';
   }, {enableHighAccuracy:true, maximumAge:2000, timeout:20000});
@@ -1126,6 +1226,14 @@ const store = {
   set acoustic(v){ localStorage.setItem('acoustic', v ? 'on' : 'off'); },
   get marks(){ try{ return JSON.parse(localStorage.getItem('marks')||'[]'); }catch(e){ return []; } },
   set marks(v){ localStorage.setItem('marks', JSON.stringify(v)); },
+  get cov(){ try{ return new Set(JSON.parse(localStorage.getItem('cov')||'[]')); }catch(e){ return new Set(); } },
+  set cov(v){ localStorage.setItem('cov', JSON.stringify([...v])); },
+  get track(){ try{ return JSON.parse(localStorage.getItem('track')||'[]'); }catch(e){ return []; } },
+  set track(v){ localStorage.setItem('track', JSON.stringify(v)); },
+  get search(){ try{ return JSON.parse(localStorage.getItem('search')||'null'); }catch(e){ return null; } },
+  set search(v){ localStorage.setItem('search', JSON.stringify(v)); },
+  get mates(){ try{ return JSON.parse(localStorage.getItem('mates')||'[]'); }catch(e){ return []; } },
+  set mates(v){ localStorage.setItem('mates', JSON.stringify(v)); },
   get stands(){ try{ return JSON.parse(localStorage.getItem('stands')||'[]'); }catch(e){ return []; } },
   set stands(v){ localStorage.setItem('stands', JSON.stringify(v)); },
   get standId(){ return localStorage.getItem('standId')||''; },
@@ -1776,6 +1884,76 @@ function arStop(){
   el('arView').classList.add('hide');
 }
 let _aimAt = null;      // the placeable mark nearest the crosshair, for lining up
+/* ════════════════ swept ground, seen through the lens ════════════════
+   The same cells the map draws from above, laid back down on the real ground
+   in front of you. A corner of a cell is a point on the ground plane at eye
+   height below you, so it projects through the camera basis exactly as a
+   mark does - no new geometry, just four points instead of one.
+
+   This is the view that answers the question you actually have at dusk,
+   which is not "where have I been" but "is that patch in front of me one I
+   have already walked". */
+function drawGround(B, HF, VF, cs, sn, eye){
+  const cv = el('arGnd'), sr = store.search;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if(!w || !h) return;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  if(cv.width !== w*dpr || cv.height !== h*dpr){ cv.width = w*dpr; cv.height = h*dpr; }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,w,h);
+  if(!sr || !pos || !el('arGndB').classList.contains('primary')) return;
+
+  const kx = Math.cos(pos[1]*D2R)*111320, ky = 110540;
+  /* A corner at (east, north) metres away and eye height below. */
+  const scr = (e, n) => {
+    const af = e*B.f[0] + n*B.f[1] + (-eye)*B.f[2];
+    if(af <= 0.6) return null;
+    const hx = Math.atan2(e*B.r[0] + n*B.r[1] + (-eye)*B.r[2], af)/D2R;
+    const vy = Math.atan2(e*B.u[0] + n*B.u[1] + (-eye)*B.u[2], af)/D2R;
+    const sx = hx*cs + vy*sn, sy = -hx*sn + vy*cs;
+    return [ w*(0.5 + (sx/HF)*0.5), h*(0.5 - (sy/VF)*0.5) ];
+  };
+  const quad = (cx, cy) => {
+    const c = cellCentre(cx, cy, sr), half = sr.cell/2;
+    const e0 = (c[0]-pos[0])*kx, n0 = (c[1]-pos[1])*ky;
+    const p = [scr(e0-half,n0-half), scr(e0+half,n0-half), scr(e0+half,n0+half), scr(e0-half,n0+half)];
+    return p.some(q => q === null) ? null : p;
+  };
+  const trace = p => { g.beginPath(); g.moveTo(p[0][0],p[0][1]);
+    for(let i=1;i<4;i++) g.lineTo(p[i][0],p[i][1]); g.closePath(); };
+
+  const REACH = 90;                                   // metres worth drawing
+  const [mx, my] = cellOf(pos, sr), rad = Math.ceil(REACH/sr.cell);
+  const C = store.cov;
+  g.fillStyle = 'rgba(111,208,140,.20)';
+  g.strokeStyle = 'rgba(111,208,140,.34)'; g.lineWidth = 1;
+  let drawn = 0;
+  for(let dx = -rad; dx <= rad; dx++) for(let dy = -rad; dy <= rad; dy++){
+    if(!C.has((mx+dx) + ',' + (my+dy))) continue;
+    const p = quad(mx+dx, my+dy); if(!p) continue;
+    trace(p); g.fill(); g.stroke(); drawn++;
+    if(drawn > 700) break;
+  }
+  /* The edge of it, which is the part worth walking towards. */
+  g.strokeStyle = 'rgba(232,135,58,.8)'; g.lineWidth = 2;
+  g.fillStyle = 'rgba(232,135,58,.10)';
+  for(const [cx, cy] of frontier(sr, 400)){
+    if(Math.abs(cx-mx) > rad || Math.abs(cy-my) > rad) continue;
+    const p = quad(cx, cy); if(!p) continue;
+    trace(p); g.fill(); g.stroke();
+  }
+  /* And where anyone else has swept. */
+  for(const m of store.mates){
+    g.fillStyle = m.col + '2E'; g.strokeStyle = m.col + '55'; g.lineWidth = 1;
+    for(const k of m.cov){
+      const [cx, cy] = k.split(',').map(Number);
+      if(Math.abs(cx-mx) > rad || Math.abs(cy-my) > rad) continue;
+      const p = quad(cx, cy); if(!p) continue;
+      trace(p); g.fill(); g.stroke();
+    }
+  }
+}
 function arLoop(){
   if(!arOn) return;
   arRaf = requestAnimationFrame(arLoop);
@@ -1798,6 +1976,7 @@ function arLoop(){
   head.innerHTML = Math.round(camHd) + '\u00b0   \u00b7   ' + _it.length + ' in view' +
     (_shaky ? '<div style="font-size:11px;font-weight:500;color:#D8C9A8;margin-top:3px">' +
       _shaky + ' too close or too weak a fix to place \u2014 dashed</div>' : '');
+  drawGround(B, HF, VF, cs, sn, eye);
   _aimAt = null;
   const html = arItems().map((m, i) => {
     const d = metresBetween(pos, m.pos);
@@ -1851,6 +2030,12 @@ function paintArShow(){
   document.querySelectorAll('.arShow').forEach(b =>
     b.classList.toggle('primary', b.dataset.show === store.arShow));
 }
+el('arGndB').onclick = () => {
+  el('arGndB').classList.toggle('primary');
+  el('arMsg').textContent = el('arGndB').classList.contains('primary')
+    ? 'Green is ground you have swept, orange is the edge of it.'
+    : 'Ground shading off.';
+};
 document.querySelectorAll('.arShow').forEach(b => b.onclick = () => {
   store.arShow = b.dataset.show; paintArShow();
   const l = el('arLabels'); if(l) l.dataset.sig = '';
@@ -1923,7 +2108,7 @@ function arOrient(){
 }
 let _wasLand = innerWidth > innerHeight;
 addEventListener('orientationchange', () => setTimeout(arOrient, 260));
-addEventListener('resize', arOrient);
+addEventListener('resize', () => { arOrient(); if(!el('mapView').classList.contains('hide')) drawMap(); });
 el('fovDn').onclick = () => nudgeFov(1/1.08);
 el('fovUp').onclick = () => nudgeFov(1.08);
 el('arOpen').onclick = () => { el('arType').innerHTML = arTypeOptions(); paintArShow(); paintFov(); paintAim();
@@ -2245,6 +2430,830 @@ function arItems(){
   return out;
 }
 
+/* ════════════════ ground you have covered ════════════════
+   Coverage is a grow-only set of grid cells. Nothing is ever removed, so two
+   searchers' sets merge by plain union: no clock, no ordering, no conflict to
+   resolve. Phones that have never met can swap coverage in either direction,
+   twice over, and still agree - which matters when two people are working the
+   same draw with no signal between them.
+
+   The grid is metric and anchored on one origin, carried in the share link,
+   so every phone in the search lands on the same cell boundaries. A grid
+   quantised in degrees instead would drift apart between two people standing
+   in the same spot.
+
+   Twelve metres a side, because that is roughly how far you can be sure you
+   swept a strip of leaf litter for blood. Anything bigger flatters you. */
+const CELL_M = 12;
+function searchNow(){
+  let sr = store.search;
+  if(!sr && pos){
+    sr = { id: Math.random().toString(36).slice(2,9), origin: [pos[0], pos[1]],
+           cell: CELL_M, t: Date.now() };
+    store.search = sr;
+  }
+  return sr;
+}
+function cellOf(p, sr){
+  const kx = Math.cos(sr.origin[1]*D2R)*111320, ky = 110540;
+  return [ Math.round((p[0]-sr.origin[0])*kx / sr.cell),
+           Math.round((p[1]-sr.origin[1])*ky / sr.cell) ];
+}
+function cellCentre(cx, cy, sr){
+  const kx = Math.cos(sr.origin[1]*D2R)*111320, ky = 110540;
+  return [ sr.origin[0] + cx*sr.cell/kx, sr.origin[1] + cy*sr.cell/ky ];
+}
+/* Every fix paints the cell underfoot and its neighbours out to however far
+   you could actually see, which shrinks when the fix is poor: a loose fix
+   must not be allowed to claim ground it only might have passed. */
+let _covAt = 0, _lastCovPos = null;
+function paintCoverage(){
+  if(!pos || !covOn) return;
+  const now = Date.now();
+  if(now - _covAt < 1500) return;
+  _covAt = now;
+  if(_lastCovPos && metresBetween(pos, _lastCovPos) < 3) return;
+  _lastCovPos = [pos[0], pos[1]];
+  const sr = searchNow(); if(!sr) return;
+  const reach = Math.max(6, Math.min(25, 18 - (posAcc||15)*0.4));
+  const r = Math.floor(reach / sr.cell);
+  const [cx, cy] = cellOf(pos, sr);
+  const C = store.cov, before = C.size;
+  for(let dx = -r; dx <= r; dx++) for(let dy = -r; dy <= r; dy++){
+    if(Math.hypot(dx, dy)*sr.cell > reach) continue;
+    C.add(cx+dx + ',' + (cy+dy));
+  }
+  if(C.size !== before){ store.cov = C; if(!el('mapView').classList.contains('hide')) drawMap(); }
+}
+/* The edge of what you have covered, which is where there is any point going
+   next. A cell counts as frontier when it is unwalked but touches walked
+   ground, so the ring it draws is the boundary of the search rather than the
+   whole of the rest of the county. */
+function frontier(sr, limit){
+  const C = store.cov, out = [], seen = new Set();
+  for(const k of C){
+    const [x, y] = k.split(',').map(Number);
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const n = (x+dx) + ',' + (y+dy);
+      if(C.has(n) || seen.has(n)) continue;
+      seen.add(n); out.push([x+dx, y+dy]);
+      if(out.length >= limit) return out;
+    }
+  }
+  return out;
+}
+
+/* ════════════════ the overview ════════════════
+   Drawn on a canvas rather than pulled in from a mapping library, for one
+   blunt reason: in the places this gets used there is usually no signal, and
+   a map that needs the network is a map that is blank when it matters. The
+   vectors - your coverage, your track, your marks - are always there. Aerial
+   tiles are fetched on top when there is a connection, and simply do not
+   appear when there is not. Nothing stops working either way. */
+let mapC = null, mapX = null, mapZ = 1.4, mapPan = [0,0], mapFollow = true;
+const TILE = 'https://tile.openstreetmap.org/';
+const _tiles = new Map();
+function mapCentre(){
+  const sr = store.search;
+  if(mapFollow && pos) return pos;
+  if(sr) return sr.origin;
+  return pos || [-77.5, 41.2];
+}
+function drawMap(){
+  const cv = el('mapCv'); if(!cv) return;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if(!w || !h) return;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  if(cv.width !== w*dpr || cv.height !== h*dpr){ cv.width = w*dpr; cv.height = h*dpr; }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,w,h);
+  g.fillStyle = '#12170F'; g.fillRect(0,0,w,h);
+
+  const c = mapCentre();
+  const mpp = 0.55 / mapZ;                       // metres per pixel
+  const kx = Math.cos(c[1]*D2R)*111320, ky = 110540;
+  const toXY = p => [ w/2 + ((p[0]-c[0])*kx)/mpp + mapPan[0],
+                      h/2 - ((p[1]-c[1])*ky)/mpp + mapPan[1] ];
+
+  drawTiles(g, w, h, c, mpp);
+
+  const sr = store.search;
+  if(sr){
+    /* Covered ground first, underneath everything, because it is background:
+       the eye should land on the marks and the gaps, not on where you have
+       already been. */
+    const px = sr.cell/mpp;
+    g.fillStyle = 'rgba(111,208,140,.26)';
+    for(const k of store.cov){
+      const [cx,cy] = k.split(',').map(Number);
+      const [x,y] = toXY(cellCentre(cx,cy,sr));
+      if(x < -px || y < -px || x > w+px || y > h+px) continue;
+      g.fillRect(x-px/2, y-px/2, px+0.6, px+0.6);
+    }
+    if(px > 3 && el('mapGaps').classList.contains('primary')){
+      g.strokeStyle = 'rgba(232,135,58,.75)'; g.lineWidth = 1.4;
+      for(const [cx,cy] of frontier(sr, 900)){
+        const [x,y] = toXY(cellCentre(cx,cy,sr));
+        if(x < -px || y < -px || x > w+px || y > h+px) continue;
+        g.strokeRect(x-px/2, y-px/2, px, px);
+      }
+    }
+  }
+
+  /* Where other people have been, from whatever they handed over. Drawn in
+     its own colour so nobody talks themselves into trusting a strip that was
+     actually swept by someone else at a different time of day. */
+  if(store.mates.length && sr){
+    const px = sr.cell/mpp;
+    for(const m of store.mates){
+      g.fillStyle = m.col + '38';
+      for(const k of m.cov){
+        const [cx,cy] = k.split(',').map(Number);
+        const [x,y] = toXY(cellCentre(cx,cy,sr));
+        if(x < -px || y < -px || x > w+px || y > h+px) continue;
+        g.fillRect(x-px/2, y-px/2, px+0.6, px+0.6);
+      }
+    }
+  }
+
+  const T = store.track;
+  if(T.length > 1){
+    g.strokeStyle = '#8FC2E8'; g.lineWidth = 2; g.lineJoin = 'round'; g.lineCap = 'round';
+    g.beginPath();
+    T.forEach((p,i) => { const [x,y] = toXY(p); i ? g.lineTo(x,y) : g.moveTo(x,y); });
+    g.stroke();
+  }
+
+  const sh = store.log[0];
+  if(sh && sh.pos){
+    pin(g, toXY(sh.pos), '#E8A86B', 'Shot');
+    if(sh.brg != null && sh.yd > 0)
+      pin(g, toXY(projectPoint(sh.pos, sh.brg, sh.yd*YARD)), '#FFC65A', 'Impact');
+  }
+  const st = curStand();
+  if(st){
+    pin(g, toXY(st.pos), STAND_COL, st.name || 'Stand');
+    st.marks.forEach(rm => dot(g, toXY(standMarkPos(st, rm)), STAND_COL, 3));
+  }
+  store.marks.forEach(m => {
+    const col = m.type === 'blood' ? '#FF6A5A'
+      : (SIGN_TYPES.some(z => z[0] === m.type) ? '#E8A86B' : '#8FC2E8');
+    dot(g, toXY(m.pos), col, m.type === 'blood' ? 5 : 3.5);
+  });
+
+  if(pos){
+    const [x,y] = toXY(pos);
+    if(posAcc){
+      const r = posAcc/mpp;
+      g.fillStyle = 'rgba(232,135,58,.12)'; g.strokeStyle = 'rgba(232,135,58,.4)'; g.lineWidth = 1;
+      g.beginPath(); g.arc(x,y,r,0,7); g.fill(); g.stroke();
+    }
+    g.fillStyle = '#E8873A'; g.beginPath(); g.arc(x,y,6,0,7); g.fill();
+    g.strokeStyle = '#120F0A'; g.lineWidth = 2; g.stroke();
+    if(heading != null){
+      const a = (heading-90)*D2R;
+      g.strokeStyle = '#E8873A'; g.lineWidth = 2.4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x,y); g.lineTo(x+Math.cos(a)*17, y+Math.sin(a)*17); g.stroke();
+    }
+  }
+  scaleBar(g, w, h, mpp);
+  readout();
+}
+function dot(g, p, col, r){
+  g.fillStyle = col; g.beginPath(); g.arc(p[0],p[1],r,0,7); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.65)'; g.lineWidth = 1.2; g.stroke();
+}
+function pin(g, p, col, lab){
+  dot(g, p, col, 5.5);
+  g.font = '600 11px system-ui,sans-serif'; g.textAlign = 'left';
+  g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 3; g.strokeText(lab, p[0]+9, p[1]+4);
+  g.fillStyle = '#E6EADF'; g.fillText(lab, p[0]+9, p[1]+4);
+}
+function scaleBar(g, w, h, mpp){
+  const want = 90*mpp;                            // aim for a bar about 90 px long
+  const steps = [9.144, 18.288, 45.72, 91.44, 182.88, 457.2, 914.4, 1609.344];
+  let m = steps[steps.length-1];
+  for(const s of steps) if(s >= want){ m = s; break; }
+  const px = m/mpp, y = h-22, x = 14;
+  g.strokeStyle = '#DDE3D6'; g.lineWidth = 2; g.lineCap = 'butt';
+  g.beginPath(); g.moveTo(x,y); g.lineTo(x+px,y); g.moveTo(x,y-5); g.lineTo(x,y+5);
+  g.moveTo(x+px,y-5); g.lineTo(x+px,y+5); g.stroke();
+  g.font = '600 11px system-ui,sans-serif'; g.textAlign = 'left'; g.fillStyle = '#DDE3D6';
+  g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 3;
+  const lab = m >= 1609 ? (m/1609.344).toFixed(0)+' mi' : Math.round(m*1.093613)+' yd';
+  g.strokeText(lab, x, y-9); g.fillText(lab, x, y-9);
+}
+function readout(){
+  const sr = store.search, cells = store.cov.size;
+  const acres = sr ? cells*sr.cell*sr.cell/4046.86 : 0;
+  el('mapStat').textContent = sr
+    ? acres.toFixed(acres < 10 ? 2 : 1) + ' acres swept  ·  ' + cells + ' cells'
+      + (store.mates.length ? '  ·  ' + store.mates.length + ' with you' : '')
+    : 'walk a little and the swept ground starts filling in';
+}
+/* Aerial tiles, best effort. They are a courtesy, not a dependency. */
+function drawTiles(g, w, h, c, mpp){
+  if(!el('mapSat').classList.contains('primary')) return;
+  const z = Math.max(1, Math.min(19, Math.round(Math.log2(156543.03392*Math.cos(c[1]*D2R)/mpp))));
+  const n = Math.pow(2, z);
+  const wx = (c[0]+180)/360*n;
+  const lr = c[1]*D2R;
+  const wy = (1 - Math.log(Math.tan(lr) + 1/Math.cos(lr))/Math.PI)/2*n;
+  const tp = 256 * (156543.03392*Math.cos(c[1]*D2R)/n) / mpp;   // tile size on screen
+  const cols = Math.ceil(w/tp)+2, rows = Math.ceil(h/tp)+2;
+  g.globalAlpha = 0.55;
+  for(let i = -Math.ceil(cols/2); i <= Math.ceil(cols/2); i++)
+    for(let j = -Math.ceil(rows/2); j <= Math.ceil(rows/2); j++){
+      const tx = Math.floor(wx)+i, ty = Math.floor(wy)+j;
+      if(tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
+      const key = z+'/'+tx+'/'+ty;
+      let im = _tiles.get(key);
+      if(im === undefined){
+        im = new Image(); im.crossOrigin = 'anonymous';
+        im.onload = () => drawMap(); im.onerror = () => _tiles.set(key, null);
+        _tiles.set(key, im); im.src = TILE + key + '.png';
+      }
+      if(!im || !im.complete || !im.naturalWidth) continue;
+      const x = w/2 + (tx - wx)*tp + mapPan[0], y = h/2 + (ty - wy)*tp + mapPan[1];
+      g.drawImage(im, x, y, tp+1, tp+1);
+    }
+  g.globalAlpha = 1;
+}
+
+/* ── opening, closing, and getting around the map ── */
+let covOn = true;
+function openMap(){
+  el('mapView').classList.remove('hide');
+  mapDockDown(innerWidth > innerHeight);
+  requestAnimationFrame(() => { drawMap(); requestAnimationFrame(drawMap); });
+}
+el('mapOpen').onclick = openMap;
+el('shOpen').onclick = () => openShare('invite');
+el('mapClose').onclick = () => el('mapView').classList.add('hide');
+el('mapIn').onclick  = () => { mapZ = Math.min(24, mapZ*1.5); drawMap(); };
+el('mapOut').onclick = () => { mapZ = Math.max(0.12, mapZ/1.5); drawMap(); };
+function toggleBtn(id, on){ el(id).classList.toggle('primary', on); drawMap(); }
+el('mapFollowB').onclick = () => { mapFollow = !mapFollow; mapPan = [0,0]; toggleBtn('mapFollowB', mapFollow); };
+el('mapGaps').onclick = () => toggleBtn('mapGaps', !el('mapGaps').classList.contains('primary'));
+el('mapSat').onclick  = () => toggleBtn('mapSat',  !el('mapSat').classList.contains('primary'));
+el('mapShare').onclick = () => openShare('invite');
+el('mapExt').onclick = () => {
+  const c = mapCentre();
+  open('https://www.google.com/maps/search/?api=1&query=' + c[1].toFixed(6) + ',' + c[0].toFixed(6), '_blank');
+};
+function mapDockDown(d){ el('mapDock').classList.toggle('down', d); }
+(function mapGestures(){
+  const cv = el('mapCv'), g = el('mapGrab');
+  let pts = new Map(), lastD = null, last = null;
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]);
+    last = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if(!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const P = [...pts.values()];
+    if(P.length >= 2){
+      const d = Math.hypot(P[0][0]-P[1][0], P[0][1]-P[1][1]);
+      if(lastD) { mapZ = Math.max(0.12, Math.min(24, mapZ * (d/lastD))); drawMap(); }
+      lastD = d; return;
+    }
+    /* Dragging means you want to look somewhere else, so it stops following
+       you about - otherwise the next fix yanks the view back. */
+    if(last){ mapFollow = false; el('mapFollowB').classList.remove('primary');
+      mapPan = [mapPan[0] + e.clientX - last[0], mapPan[1] + e.clientY - last[1]];
+      last = [e.clientX, e.clientY]; drawMap(); }
+  });
+  const up = e => { pts.delete(e.pointerId); if(pts.size < 2) lastD = null; if(!pts.size) last = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault();
+    mapZ = Math.max(0.12, Math.min(24, mapZ * (e.deltaY < 0 ? 1.12 : 1/1.12))); drawMap(); }, {passive:false});
+  let y0 = null, moved = 0;
+  g.addEventListener('pointerdown', e => { y0 = e.clientY; moved = 0; g.setPointerCapture(e.pointerId); });
+  g.addEventListener('pointermove', e => { if(y0 != null) moved = e.clientY - y0; });
+  g.addEventListener('pointerup', () => { if(y0 == null) return;
+    mapDockDown(Math.abs(moved) > 24 ? moved > 0 : !el('mapDock').classList.contains('down')); y0 = null; });
+})();
+el('covBtn').onclick = () => {
+  covOn = !covOn;
+  el('covBtn').textContent = covOn ? 'Recording sweep' : 'Sweep paused';
+  el('covBtn').classList.toggle('danger', !covOn);
+};
+el('covClr').onclick = () => {
+  store.cov = new Set(); store.track = []; _lastCovPos = null;
+  paintCov(); if(!el('mapView').classList.contains('hide')) drawMap();
+};
+function paintCov(){
+  const sr = store.search, n = store.cov.size;
+  const acres = sr ? n*sr.cell*sr.cell/4046.86 : 0;
+  el('covStat').textContent = n ? acres.toFixed(acres < 10 ? 2 : 1) + ' acres' : 'nothing yet';
+}
+
+/* Block structure and alignment positions, versions 1-20, EC levels L and M.
+   Generated from a reference implementation rather than typed out, because a
+   single wrong number here produces a symbol that scans on one phone and not
+   another. Each entry is [blocks, total codewords, data codewords] per group. */
+const QR_EC = [/* 1*/[[[1,26,19]],[[1,26,16]]],
+  /* 2*/[[[1,44,34]],[[1,44,28]]],
+  /* 3*/[[[1,70,55]],[[1,70,44]]],
+  /* 4*/[[[1,100,80]],[[2,50,32]]],
+  /* 5*/[[[1,134,108]],[[2,67,43]]],
+  /* 6*/[[[2,86,68]],[[4,43,27]]],
+  /* 7*/[[[2,98,78]],[[4,49,31]]],
+  /* 8*/[[[2,121,97]],[[2,60,38],[2,61,39]]],
+  /* 9*/[[[2,146,116]],[[3,58,36],[2,59,37]]],
+  /*10*/[[[2,86,68],[2,87,69]],[[4,69,43],[1,70,44]]],
+  /*11*/[[[4,101,81]],[[1,80,50],[4,81,51]]],
+  /*12*/[[[2,116,92],[2,117,93]],[[6,58,36],[2,59,37]]],
+  /*13*/[[[4,133,107]],[[8,59,37],[1,60,38]]],
+  /*14*/[[[3,145,115],[1,146,116]],[[4,64,40],[5,65,41]]],
+  /*15*/[[[5,109,87],[1,110,88]],[[5,65,41],[5,66,42]]],
+  /*16*/[[[5,122,98],[1,123,99]],[[7,73,45],[3,74,46]]],
+  /*17*/[[[1,135,107],[5,136,108]],[[10,74,46],[1,75,47]]],
+  /*18*/[[[5,150,120],[1,151,121]],[[9,69,43],[4,70,44]]],
+  /*19*/[[[3,141,113],[4,142,114]],[[3,70,44],[11,71,45]]],
+  /*20*/[[[3,135,107],[5,136,108]],[[3,67,41],[13,68,42]]]];
+const QR_ALIGN = [null,[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90]];
+
+/* ════════════════ QR, written out longhand ════════════════
+   No library, because the whole app is one file that has to work with no
+   signal, and pulling in a script from a CDN would undo that.
+
+   The symbol always encodes a URL. That is the trick that keeps this
+   one-sided: the other hunter does not need this app, or any app - their
+   phone's own camera reads the code and opens the link, and the app loads
+   with the search already in it. Writing a decoder as well would have been
+   several times this much code for no gain. */
+const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+(function(){ let x = 1;
+  for(let i = 0; i < 255; i++){ GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if(x & 0x100) x ^= 0x11D; }
+  for(let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i-255];
+})();
+const gfMul = (a,b) => (a && b) ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0;
+function rsGen(n){
+  let p = [1];
+  for(let i = 0; i < n; i++){
+    const q = [...p, 0];
+    for(let j = 0; j < p.length; j++) q[j+1] ^= gfMul(p[j], GF_EXP[i]);
+    p = q;
+  }
+  return p;
+}
+function rsEc(data, n){
+  const g = rsGen(n), r = new Uint8Array(data.length + n);
+  r.set(data);
+  for(let i = 0; i < data.length; i++){
+    const f = r[i]; if(!f) continue;
+    for(let j = 0; j < g.length; j++) r[i+j] ^= gfMul(g[j], f);
+  }
+  return r.slice(data.length);
+}
+/* Format information, pre-computed. Indices 0-7 are level M masks 0-7 and
+   8-15 are level L, which is the order the source table used. */
+const QR_FMT = [21522,20773,24188,23371,17913,16590,20375,19104,
+                30660,29427,32170,30877,26159,25368,27713,26998];
+function versionBits(v){
+  let d = v << 12, n = v << 12;
+  for(let i = 17; i >= 12; i--) if(n & (1<<i)) n ^= 0x1F25 << (i-12);
+  return d | n;
+}
+function qrMatrix(text, ecLevel){
+  const bytes = new TextEncoder().encode(text);
+  const lv = ecLevel === 'M' ? 1 : 0;
+  let ver = -1, groups = null;
+  for(let v = 1; v <= QR_EC.length; v++){
+    const gs = QR_EC[v-1][lv];
+    const cap = gs.reduce((a,[b,,d]) => a + b*d, 0);
+    const need = Math.ceil((4 + (v < 10 ? 8 : 16) + bytes.length*8) / 8);
+    if(need <= cap){ ver = v; groups = gs; break; }
+  }
+  if(ver < 0) throw new Error('too much for one code: ' + bytes.length + ' bytes');
+
+  /* ── the bit stream ── */
+  const bits = [];
+  const put = (val, n) => { for(let i = n-1; i >= 0; i--) bits.push((val >> i) & 1); };
+  put(4, 4);                                      // byte mode
+  put(bytes.length, ver < 10 ? 8 : 16);
+  for(const b of bytes) put(b, 8);
+  const capBits = groups.reduce((a,[b,,d]) => a + b*d, 0) * 8;
+  for(let i = 0; i < 4 && bits.length < capBits; i++) bits.push(0);
+  while(bits.length % 8) bits.push(0);
+  const dw = [];
+  for(let i = 0; i < bits.length; i += 8){
+    let v8 = 0; for(let j = 0; j < 8; j++) v8 = (v8<<1) | bits[i+j];
+    dw.push(v8);
+  }
+  for(let i = 0; dw.length*8 < capBits; i++) dw.push(i % 2 ? 0x11 : 0xEC);
+
+  /* ── split into blocks, interleave data then error correction ── */
+  const dBlocks = [], eBlocks = [];
+  let at = 0;
+  for(const [nb, total, nd] of groups)
+    for(let i = 0; i < nb; i++){
+      const d = dw.slice(at, at+nd); at += nd;
+      dBlocks.push(d); eBlocks.push(rsEc(Uint8Array.from(d), total-nd));
+    }
+  const out = [];
+  const maxD = Math.max(...dBlocks.map(b => b.length));
+  for(let i = 0; i < maxD; i++) for(const b of dBlocks) if(i < b.length) out.push(b[i]);
+  const maxE = Math.max(...eBlocks.map(b => b.length));
+  for(let i = 0; i < maxE; i++) for(const b of eBlocks) if(i < b.length) out.push(b[i]);
+
+  /* ── lay it out ── */
+  const n = ver*4 + 17;
+  const m = Array.from({length:n}, () => new Int8Array(n).fill(-1));
+  const finder = (r, c) => {
+    for(let i = -1; i <= 7; i++) for(let j = -1; j <= 7; j++){
+      const y = r+i, x = c+j;
+      if(y < 0 || x < 0 || y >= n || x >= n) continue;
+      const on = i >= 0 && i <= 6 && j >= 0 && j <= 6 &&
+                 (i === 0 || i === 6 || j === 0 || j === 6 || (i >= 2 && i <= 4 && j >= 2 && j <= 4));
+      m[y][x] = on ? 1 : 0;
+    }
+  };
+  finder(0,0); finder(0,n-7); finder(n-7,0);
+  for(let i = 8; i < n-8; i++){ m[6][i] = m[i][6] = (i % 2 === 0) ? 1 : 0; }
+  if(ver > 1){
+    const ap = QR_ALIGN[ver-1];
+    for(const r of ap) for(const c of ap){
+      if((r === 6 && c === 6) || (r === 6 && c === n-7) || (r === n-7 && c === 6)) continue;
+      for(let i = -2; i <= 2; i++) for(let j = -2; j <= 2; j++)
+        m[r+i][c+j] = (Math.max(Math.abs(i), Math.abs(j)) !== 1) ? 1 : 0;
+    }
+  }
+  m[n-8][8] = 1;                                  // the always-dark module
+  const fmtCells = [];
+  for(let i = 0; i < 15; i++){
+    const a = i < 6 ? [8,i] : i < 8 ? [8,i+1] : i < 9 ? [7,8] : [14-i,8];
+    const b = i < 7 ? [n-1-i,8] : [8, n-15+i];   // seven up the side, then eight across
+    fmtCells.push([a,b]);
+    m[a[0]][a[1]] = m[b[0]][b[1]] = 0;
+  }
+  const verCells = [];
+  if(ver >= 7){
+    const vb = versionBits(ver);
+    for(let i = 0; i < 18; i++){
+      const bit = (vb >> i) & 1, r = Math.floor(i/3), c = i % 3;
+      m[n-11+c][r] = bit; m[r][n-11+c] = bit;
+      verCells.push([n-11+c, r], [r, n-11+c]);
+    }
+  }
+  /* zigzag up and down the right-hand columns, skipping the timing column */
+  let bi = 0, up = true;
+  for(let col = n-1; col > 0; col -= 2){
+    if(col === 6) col--;
+    for(let k = 0; k < n; k++){
+      const row = up ? n-1-k : k;
+      for(const c of [col, col-1]){
+        if(m[row][c] !== -1) continue;
+        const bit = bi < out.length*8 ? (out[bi>>3] >> (7-(bi&7))) & 1 : 0;
+        m[row][c] = bit; bi++;
+      }
+    }
+    up = !up;
+  }
+  /* ── pick the mask the standard says to pick ── */
+  let best = null, bestPen = Infinity;
+  for(let mask = 0; mask < 8; mask++){
+    const t = Array.from({length:n}, (_,r) => Int8Array.from(m[r]));
+    for(let r = 0; r < n; r++) for(let c = 0; c < n; c++){
+      if(isFunc(r,c,n,ver)) continue;
+      if(maskAt(mask,r,c)) t[r][c] ^= 1;
+    }
+    const f = QR_FMT[(lv === 0 ? 8 : 0) + mask];   // table is M 0-7 then L 8-15
+    for(let i = 0; i < 15; i++){
+      const bit = (f >> (14-i)) & 1, [a,b] = fmtCells[i];
+      t[a[0]][a[1]] = bit; t[b[0]][b[1]] = bit;
+    }
+    t[n-8][8] = 1;
+    const p = penalty(t, n);
+    if(p < bestPen){ bestPen = p; best = t; }
+  }
+  return best;
+}
+function maskAt(k, r, c){
+  switch(k){
+    case 0: return (r+c) % 2 === 0;
+    case 1: return r % 2 === 0;
+    case 2: return c % 3 === 0;
+    case 3: return (r+c) % 3 === 0;
+    case 4: return (Math.floor(r/2) + Math.floor(c/3)) % 2 === 0;
+    case 5: return (r*c) % 2 + (r*c) % 3 === 0;
+    case 6: return ((r*c) % 2 + (r*c) % 3) % 2 === 0;
+    default: return ((r+c) % 2 + (r*c) % 3) % 2 === 0;
+  }
+}
+function isFunc(r, c, n, ver){
+  if(r === 6 || c === 6) return true;
+  if(r < 9 && c < 9) return true;
+  if(r < 9 && c >= n-8) return true;
+  if(r >= n-8 && c < 9) return true;
+  if(ver >= 7 && ((r < 6 && c >= n-11) || (c < 6 && r >= n-11))) return true;
+  if(ver > 1){
+    const ap = QR_ALIGN[ver-1];
+    for(const ar of ap) for(const ac of ap){
+      if((ar === 6 && ac === 6) || (ar === 6 && ac === n-7) || (ar === n-7 && ac === 6)) continue;
+      if(Math.abs(r-ar) <= 2 && Math.abs(c-ac) <= 2) return true;
+    }
+  }
+  return false;
+}
+function penalty(t, n){
+  let p = 0;
+  const run = get => {
+    for(let a = 0; a < n; a++){
+      let last = -1, len = 0;
+      for(let b = 0; b < n; b++){
+        const v = get(a,b);
+        if(v === last) len++; else { if(len >= 5) p += len-2; last = v; len = 1; }
+      }
+      if(len >= 5) p += len-2;
+    }
+  };
+  run((a,b) => t[a][b]); run((a,b) => t[b][a]);
+  for(let r = 0; r < n-1; r++) for(let c = 0; c < n-1; c++)
+    if(t[r][c] === t[r][c+1] && t[r][c] === t[r+1][c] && t[r][c] === t[r+1][c+1]) p += 3;
+  const pat = [1,0,1,1,1,0,1,0,0,0,0], pat2 = [0,0,0,0,1,0,1,1,1,0,1];
+  const hit = (a, b, horiz) => {
+    for(const q of [pat, pat2]){
+      let ok = true;
+      for(let i = 0; i < 11; i++){
+        const r = horiz ? a : b+i, c = horiz ? b+i : a;
+        if(r >= n || c >= n || t[r][c] !== q[i]){ ok = false; break; }
+      }
+      if(ok) return true;
+    }
+    return false;
+  };
+  for(let a = 0; a < n; a++) for(let b = 0; b + 11 <= n; b++){
+    if(hit(a,b,true)) p += 40;
+    if(hit(a,b,false)) p += 40;
+  }
+  let dark = 0;
+  for(let r = 0; r < n; r++) for(let c = 0; c < n; c++) dark += t[r][c];
+  p += Math.floor(Math.abs(dark*100/(n*n) - 50)/5) * 10;
+  return p;
+}
+function qrSvg(text, ecLevel, px){
+  const m = qrMatrix(text, ecLevel || 'L'), n = m.length, q = 2, s = n + q*2;
+  let d = '';
+  for(let r = 0; r < n; r++) for(let c = 0; c < n; c++)
+    if(m[r][c]) d += 'M' + (c+q) + ' ' + (r+q) + 'h1v1h-1z';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + s + ' ' + s + '" ' +
+    'width="' + px + '" height="' + px + '" shape-rendering="crispEdges">' +
+    '<rect width="' + s + '" height="' + s + '" fill="#fff"/>' +
+    '<path d="' + d + '" fill="#000"/></svg>';
+}
+
+
+/* ════════════════ handing the search to someone else ════════════════
+   There is no server behind this, and in the places it gets used there is
+   usually no signal either, so nothing here depends on either one. Two
+   phones that can see each other's screens can pass a search between them,
+   and that is all it takes.
+
+   Everything travels as a URL inside a QR code. That is deliberate: the
+   other hunter does not have to install anything or even open this app
+   first - their own camera reads the code and the link opens the search
+   already loaded. Coverage merges by union, so it does not matter who
+   scans whom, or in what order, or how many times. */
+const MATE_COLS = ['#8FC2E8','#C9A0F0','#F0C86A','#7FD8C8','#F09AB8','#A8D96A'];
+const b64u = {
+  enc(bytes){
+    let s = ''; for(const b of bytes) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  },
+  dec(str){
+    const s = atob(str.replace(/-/g,'+').replace(/_/g,'/'));
+    const b = new Uint8Array(s.length);
+    for(let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+    return b;
+  }
+};
+const packTxt = t => b64u.enc(new TextEncoder().encode(t));
+const unpackTxt = p => new TextDecoder().decode(b64u.dec(p));
+
+/* ── the invitation ──
+   Origin, grid size, the shot, and the sign found so far. Marks ride as
+   whole metres east and north of the origin rather than as coordinates,
+   which is a third of the characters for an accuracy of half a metre. */
+function inviteStr(){
+  const sr = searchNow(); if(!sr) return null;
+  const kx = Math.cos(sr.origin[1]*D2R)*111320, ky = 110540;
+  const rel = p => Math.round((p[0]-sr.origin[0])*kx) + ',' + Math.round((p[1]-sr.origin[1])*ky);
+  const sh = store.log[0];
+  const parts = ['1', sr.id, sr.origin[0].toFixed(6), sr.origin[1].toFixed(6), sr.cell,
+    sh && sh.pos ? rel(sh.pos) + ',' + Math.round(sh.brg||0) + ',' + Math.round(sh.yd||0) : ''];
+  parts.push(store.marks.slice(0,60).map(m => m.type + ',' + rel(m.pos)).join(';'));
+  return parts.join('|');
+}
+function takeInvite(txt){
+  const p = txt.split('|');
+  if(p[0] !== '1') throw new Error('not an invitation');
+  const sr = { id: p[1], origin: [parseFloat(p[2]), parseFloat(p[3])], cell: +p[4] || CELL_M, t: Date.now() };
+  const kx = Math.cos(sr.origin[1]*D2R)*111320, ky = 110540;
+  const abs = (e, n) => [sr.origin[0] + e/kx, sr.origin[1] + n/ky];
+  /* Joining someone else's search replaces the grid, because two people on
+     different origins would paint cells that never line up. Your own marks
+     are kept; theirs are added to them. */
+  const mine = store.search;
+  if(!mine || mine.id !== sr.id){ store.search = sr; store.cov = new Set(); }
+  if(p[5]){
+    const [e,n,b,y] = p[5].split(',').map(Number);
+    const L = store.log;
+    if(!L.some(x => x.shared === sr.id)){
+      L.unshift({ t: Date.now(), pos: abs(e,n), brg: b, yd: y, shared: sr.id, note: 'from the invitation' });
+      store.log = L;
+    }
+  }
+  let added = 0;
+  if(p[6]){
+    const M = store.marks;
+    for(const chunk of p[6].split(';')){
+      if(!chunk) continue;
+      const [ty, e, n] = chunk.split(',');
+      const pos = abs(+e, +n);
+      if(M.some(m => m.type === ty && metresBetween(m.pos, pos) < 2)) continue;
+      M.push({ id: Date.now() + Math.random(), t: Date.now(), type: ty,
+               label: (SIGN_TYPES.concat(TERRAIN_TYPES).find(z => z[0] === ty) || [ty, ty])[1],
+               pos, quals: [], note: 'shared', thumbs: [], photos: [] });
+      added++;
+    }
+    store.marks = M;
+  }
+  return { sr, added };
+}
+
+/* ── handing over the ground you have walked ──
+   A bitmap of the bounding box, run-length coded. Coverage is contiguous by
+   its nature - people walk in lines, not in speckle - so the runs are long
+   and the whole of a morning's search fits in a few hundred characters. */
+function varint(n, out){ while(n > 127){ out.push((n & 127) | 128); n >>>= 7; } out.push(n); }
+function covStr(){
+  const sr = store.search, C = store.cov;
+  if(!sr || !C.size) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const cells = [];
+  for(const k of C){
+    const [x,y] = k.split(',').map(Number);
+    cells.push([x,y]);
+    if(x < x0) x0 = x; if(x > x1) x1 = x;
+    if(y < y0) y0 = y; if(y > y1) y1 = y;
+  }
+  const w = x1-x0+1, h = y1-y0+1;
+  const bm = new Uint8Array(w*h);
+  for(const [x,y] of cells) bm[(y-y0)*w + (x-x0)] = 1;
+  const runs = [];
+  let cur = 0, len = 0;
+  for(let i = 0; i < bm.length; i++){
+    if(bm[i] === cur) len++;
+    else { runs.push(len); cur = bm[i]; len = 1; }
+  }
+  runs.push(len);
+  const bytes = [];
+  for(const r of runs) varint(r, bytes);
+  return ['2', sr.id, x0, y0, w, h, b64u.enc(Uint8Array.from(bytes))].join('|');
+}
+function takeCov(txt){
+  const p = txt.split('|');
+  if(p[0] !== '2') throw new Error('not a sweep');
+  const sr = store.search;
+  if(!sr || sr.id !== p[1])
+    throw new Error('that sweep belongs to a different search — scan their invitation first');
+  const x0 = +p[2], y0 = +p[3], w = +p[4], h = +p[5];
+  const bytes = b64u.dec(p[6]);
+  const runs = [];
+  let n = 0, sh = 0;
+  for(const b of bytes){
+    n |= (b & 127) << sh;
+    if(b & 128) sh += 7; else { runs.push(n >>> 0); n = 0; sh = 0; }
+  }
+  const got = new Set();
+  let i = 0, val = 0;
+  for(const r of runs){
+    if(val) for(let k = 0; k < r; k++){
+      const j = i+k;
+      got.add((x0 + (j % w)) + ',' + (y0 + Math.floor(j / w)));
+    }
+    i += r; val ^= 1;
+  }
+  return got;
+}
+
+/* ── the sheet ── */
+let shareMode = 'invite';
+function openShare(mode){
+  shareMode = mode || 'invite';
+  el('shareView').classList.remove('hide');
+  paintShare();
+}
+function shareUrl(){
+  const base = location.origin + location.pathname;
+  try{
+    if(shareMode === 'invite'){
+      const t = inviteStr();
+      return t ? base + '#j=' + packTxt(t) : null;
+    }
+    const t = covStr();
+    return t ? base + '#m=' + packTxt(t) : null;
+  }catch(e){ return null; }
+}
+function paintShare(){
+  el('shInvite').classList.toggle('primary', shareMode === 'invite');
+  el('shCov').classList.toggle('primary', shareMode === 'cov');
+  const u = shareUrl();
+  if(!u){
+    el('shQr').innerHTML = '';
+    el('shNote').textContent = shareMode === 'invite'
+      ? 'Need a GPS fix before there is a search to share.'
+      : 'Walk some ground first — there is no sweep to hand over yet.';
+    el('shLink').value = ''; return;
+  }
+  el('shLink').value = u;
+  try{
+    el('shQr').innerHTML = qrSvg(u, u.length > 400 ? 'L' : 'M', 260);
+    el('shNote').innerHTML = shareMode === 'invite'
+      ? 'Point their camera at this. It opens the search on their phone with the shot, '
+        + 'the sign so far, and the same grid as yours — they do not need this app installed first.'
+      : 'This is the ground you have walked. When they scan it, it fills in on their map '
+        + 'in your colour. They can hand theirs back the same way.'
+        + '<br><span style="opacity:.7">' + u.length + ' characters</span>';
+  }catch(e){
+    el('shQr').innerHTML = '';
+    el('shNote').textContent = 'Too much ground for one code. Send the link instead — '
+      + 'copy it below and text it to them.';
+  }
+}
+el('shInvite').onclick = () => { shareMode = 'invite'; paintShare(); };
+el('shCov').onclick    = () => { shareMode = 'cov';    paintShare(); };
+el('shClose').onclick  = () => el('shareView').classList.add('hide');
+el('shCopy').onclick = async () => {
+  const u = shareUrl(); if(!u) return;
+  try{ await navigator.clipboard.writeText(u); el('shMsg').textContent = 'Link copied.'; }
+  catch(e){ el('shLink').select(); el('shMsg').textContent = 'Press and hold the box to copy.'; }
+};
+el('shSend').onclick = () => {
+  const u = shareUrl(); if(!u) return;
+  if(navigator.share) navigator.share({ title: 'Search with me', url: u }).catch(() => {});
+  else el('shCopy').click();
+};
+/* Scanning in the app, where the browser can do it. Where it cannot, the
+   phone's own camera reads the code perfectly well, which is the whole
+   reason the payload is a URL. */
+el('shScan').onclick = async () => {
+  if(!('BarcodeDetector' in window)){
+    el('shMsg').textContent = 'This browser cannot scan. Use your phone\\u2019s camera app on their code instead \\u2014 it will open the link.';
+    return;
+  }
+  try{
+    const det = new BarcodeDetector({ formats: ['qr_code'] });
+    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const v = el('shVid'); v.srcObject = st; v.classList.remove('hide'); await v.play();
+    el('shMsg').textContent = 'Point at their code\\u2026';
+    const stop = () => { st.getTracks().forEach(t => t.stop()); v.classList.add('hide'); };
+    const tick = async () => {
+      if(v.classList.contains('hide')) return;
+      try{
+        const r = await det.detect(v);
+        if(r.length){ stop(); takeUrl(r[0].rawValue); return; }
+      }catch(e){}
+      setTimeout(tick, 240);
+    };
+    tick();
+    setTimeout(() => { if(!v.classList.contains('hide')){ stop(); el('shMsg').textContent = 'Gave up looking.'; } }, 40000);
+  }catch(e){ el('shMsg').textContent = 'Camera not available: ' + e.message; }
+};
+function takeUrl(u){
+  const h = (u.split('#')[1] || '');
+  const m = h.match(/^(j|m)=(.+)$/);
+  if(!m){ el('shMsg').textContent = 'That code is not one of ours.'; return; }
+  try{
+    const txt = unpackTxt(m[2]);
+    if(m[1] === 'j'){
+      const { sr, added } = takeInvite(txt);
+      el('shMsg').textContent = 'Joined the search' + (added ? ' — ' + added + ' mark' + (added>1?'s':'') + ' added.' : '.');
+      renderMarks(); paintCov(); renderLog && renderLog();
+    }else{
+      const got = takeCov(txt);
+      const M = store.mates;
+      const who = 'mate' + (M.length + 1);
+      M.push({ who, col: MATE_COLS[M.length % MATE_COLS.length], cov: [...got], t: Date.now() });
+      store.mates = M;
+      el('shMsg').textContent = got.size + ' cells of their sweep added.';
+    }
+    buzz('found'); paintShare();
+    if(!el('mapView').classList.contains('hide')) drawMap();
+  }catch(e){ el('shMsg').textContent = e.message; }
+}
+/* A link opened from someone else's code arrives here. */
+(function readHash(){
+  const h = location.hash.slice(1);
+  if(!/^(j|m)=/.test(h)) return;
+  addEventListener('load', () => setTimeout(() => {
+    openShare('invite'); takeUrl(location.href);
+    history.replaceState(null, '', location.pathname);
+  }, 400));
+})();
+
 /* ════════════════ chrome ════════════════ */
 document.querySelectorAll('nav button').forEach(b=>{
   b.onclick = () => {
@@ -2286,7 +3295,7 @@ el('btnPerm').onclick = async () => {
     el('btnPerm').textContent = 'Sensors unavailable on this address';
     el('btnPerm').disabled = true;
   }
-  buildMarkButtons(); renderMarks(); renderStand(); renderBowPic(); paintArShow();
+  buildMarkButtons(); renderMarks(); renderStand(); paintCov(); renderBowPic(); paintArShow();
   refreshCal(); refreshLog(); refreshLocation();
 })();
 </script>
