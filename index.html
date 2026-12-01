@@ -240,6 +240,16 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
     <input id="rangedYd" type="number" inputmode="decimal" placeholder="optional">
   </div>
 
+  <div id="shotLive" class="card hide">
+    <h2>Shot on the books</h2>
+    <div class="row"><span class="lbl">Logged</span><span id="shotLiveWhat" class="val"></span></div>
+    <div class="muted" style="margin-top:7px;line-height:1.5">
+      This is the one the overlay draws your bow at and the map pins. Clearing it
+      removes the bow and the impact ring; nothing else is touched.
+    </div>
+    <button id="shotDrop" class="danger" style="margin-top:10px">Clear this shot</button>
+  </div>
+
   <div id="shotOut" class="hide">
     <div class="card">
       <h2>Shot</h2>
@@ -259,6 +269,7 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
       <button id="shotWav">Save audio</button>
       <button id="shotSave" class="primary">Save</button>
     </div>
+    <button id="shotAgain" style="margin-top:9px">Throw this away — set up for another</button>
   </div>
 </section>
 
@@ -1334,9 +1345,13 @@ function refreshCal(){
 }
 function refreshLog(){
   const L = store.log;
+  /* A shot handed over in an invitation has no recording behind it, so it has
+     no timing either. Reading dt off it unconditionally crashed the whole Log
+     tab the moment anyone joined someone else's search. */
   el('logList').textContent = L.length
-    ? L.map(r=>new Date(r.t).toLocaleString()+'\n   dt '+r.dt.toFixed(4)+' s  ->  '+
-        (r.yd!=null?r.yd.toFixed(1)+' yd':'—')+(r.brg!=null?'  brg '+Math.round(r.brg)+'°':'')+
+    ? L.map(r=>new Date(r.t).toLocaleString()+'\n   '+
+        (r.dt != null ? 'dt '+r.dt.toFixed(4)+' s  ->  ' : r.shared ? 'shared  —  ' : '') +
+        (r.yd!=null?(+r.yd).toFixed(1)+' yd':'—')+(r.brg!=null?'  brg '+Math.round(r.brg)+'°':'')+
         (r.state?'  ['+r.state+']':'')).join('\n\n')
     : 'nothing logged yet';
 }
@@ -1476,6 +1491,45 @@ el('shotReplay').onclick = () => {
 };
 el('shotWav').onclick = async () => { if(!shotBuf) return;
   await saveWavZip(shotBuf, ac.sampleRate, 'shot_'+Date.now()); };
+/* Clearing down between shots. The part that is easy to miss: the ring
+   buffer still holds the last six seconds, and that includes the shot just
+   analysed. Leave it and the next tap on I SHOT finds the same bow and the
+   same impact again, and the app looks like it is working when it is only
+   remembering. So the buffer is wiped along with everything else. */
+function resetShot(){
+  shotBuf = null; shotRes = null; shotPick = null; shotBrg = null;
+  shotScored = []; shotIdx = -1; shotAuto = -1;
+  el('shotOut').classList.add('hide');
+  el('shotCands').innerHTML = ''; el('shotNums').innerHTML = '';
+  el('brgVal').textContent = 'Point the top of the phone at the spot and tap.';
+  el('brgVal').className = 'muted';
+  el('rangedYd').value = '';
+  if(ring) ring.fill(0);
+  el('armHint').textContent = armed
+    ? 'Cleared. Still listening — the last 6 seconds are always held.'
+    : 'Cleared. Tap ARM when you are ready.';
+}
+function paintShotLive(){
+  const sh = store.log[0];
+  el('shotLive').classList.toggle('hide', !sh);
+  if(!sh) return;
+  const when = new Date(sh.t);
+  el('shotLiveWhat').textContent =
+    (sh.yd ? Math.round(sh.yd) + ' yd' : 'no range') +
+    (sh.brg != null ? ' on ' + Math.round(sh.brg) + '°' : ', no bearing') +
+    '  ·  ' + when.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+}
+el('shotAgain').onclick = () => { resetShot(); buzz('look'); };
+el('shotDrop').onclick = () => {
+  const L = store.log;
+  if(!L.length) return;
+  L.shift(); store.log = L;
+  refreshLog(); paintShotLive();
+  /* The overlay caches its last frame by signature, so it has to be told. */
+  const l = el('arLabels'); if(l) l.dataset.sig = '';
+  if(!el('mapView').classList.contains('hide')) drawMap();
+  buzz('found');
+};
 el('shotSave').onclick = () => {
   if(!shotPick) return;
   const L = store.log;
@@ -1486,7 +1540,7 @@ el('shotSave').onclick = () => {
               pickedIdx: shotIdx, autoIdx: shotAuto, corrected: shotIdx!==shotAuto,
               cal: store.cal ? {fps:store.cal.fps, k:store.cal.k} : null });
   store.log = L; refreshLog();
-  el('shotOut').classList.add('hide'); shotPick=null; shotBrg=null;
+  resetShot(); paintShotLive();
 };
 
 /* ════════════════ log ════════════════ */
@@ -3295,7 +3349,7 @@ el('btnPerm').onclick = async () => {
     el('btnPerm').textContent = 'Sensors unavailable on this address';
     el('btnPerm').disabled = true;
   }
-  buildMarkButtons(); renderMarks(); renderStand(); paintCov(); renderBowPic(); paintArShow();
+  buildMarkButtons(); renderMarks(); renderStand(); paintCov(); paintShotLive(); renderBowPic(); paintArShow();
   refreshCal(); refreshLog(); refreshLocation();
 })();
 </script>
