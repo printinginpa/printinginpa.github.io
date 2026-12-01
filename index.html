@@ -336,7 +336,7 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
   <div id="trackCard" class="card warn hide"></div>
 
   <div class="card">
-    <h2>Sign</h2>
+    <h2>Search</h2>
     <div id="signBtns" class="grid3"></div>
   </div>
 
@@ -550,14 +550,15 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
 </div>
 
 <div id="arView" class="hide" style="position:fixed;inset:0;z-index:50;background:#000">
-  <video id="arVid" playsinline muted autoplay
-         style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
-  <canvas id="arGnd" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+  <video id="arVid" playsinline webkit-playsinline muted autoplay disablepictureinpicture
+         style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>
+  <canvas id="arGnd" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:transparent"></canvas>
   <div id="arDead" class="hide" style="position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
        width:84%;max-width:360px;background:rgba(16,20,14,.94);border:1px solid #3A4636;
        border-radius:14px;padding:16px 17px;text-align:left">
     <div style="font-weight:700;color:#F0C86A;margin-bottom:7px">No picture from the camera</div>
     <div id="arDeadWhy" style="font-size:13px;line-height:1.6;color:#D4DACB"></div>
+    <button id="arRetry" style="margin-top:12px">Try the camera again</button>
   </div>
   <div id="arLabels" style="position:absolute;inset:0;overflow:hidden"></div>
   <div style="position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;
@@ -611,7 +612,7 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
   <button data-v="status" class="on"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="7.4" r="2.6"/><path d="M9 16s5.4-4.6 5.4-8.6A5.4 5.4 0 0 0 3.6 7.4C3.6 11.4 9 16 9 16z"/></svg>Where</button>
   <button data-v="cal"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12.5h3l2-7 3 11 2.5-8 1.5 4h2"/></svg>Calibrate</button>
   <button data-v="shoot"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="6.6"/><circle cx="9" cy="9" r="2.3"/></svg>Shoot</button>
-  <button data-v="sign"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 2.4c2 2.6 3.4 4.4 3.4 6.2A3.4 3.4 0 0 1 9 12a3.4 3.4 0 0 1-3.4-3.4c0-1.8 1.4-3.6 3.4-6.2z"/><path d="M9 12v3.6"/></svg>Sign</button>
+  <button data-v="sign"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 2.4c2 2.6 3.4 4.4 3.4 6.2A3.4 3.4 0 0 1 9 12a3.4 3.4 0 0 1-3.4-3.4c0-1.8 1.4-3.6 3.4-6.2z"/><path d="M9 12v3.6"/></svg>Search</button>
   <button data-v="stand"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="6.6"/><path d="M9 2.4v2.1M9 13.5v2.1M2.4 9h2.1M13.5 9h2.1"/><circle cx="9" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>Stand</button>
   <button data-v="log"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 3h10v12H4z"/><path d="M6.6 6.6h4.8M6.6 9.4h4.8M6.6 12.2h3"/></svg>Log</button>
   <button data-v="guide"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="6.8"/><path d="M11.8 6.2 7.6 7.6 6.2 11.8l4.2-1.4z"/></svg>Guide</button>
@@ -1944,15 +1945,28 @@ async function arStart(){
     arStream = await navigator.mediaDevices.getUserMedia({
       video:{ facingMode:{ideal:'environment'} }, audio:false });
     const v = el('arVid');
+    /* These have to be set as properties, not just as attributes in the
+       markup. A browser that sees the element as unmuted will refuse to
+       start it without a gesture it recognises, and then sits there showing
+       black with the camera light on - which is exactly the shape of this
+       failure: permission granted, lens running, nothing on screen. */
+    v.muted = true; v.defaultMuted = true; v.playsInline = true; v.autoplay = true;
     v.srcObject = arStream;
-    try{ await v.play(); }catch(e){ /* some browsers need the tap, which they already gave */ }
+    try{ await v.play(); }
+    catch(e){ arDead('The browser is holding the picture back until you tap.<br><br>'
+      + '<b>' + (e && e.name ? e.name : 'blocked') + '</b> \u2014 tap below to start it.'); }
     /* A stream can be handed over and still produce no frames - a sandboxed
        frame, another app holding the camera, a lens that never starts. Give
        it a moment and then check there are actually pixels. */
     setTimeout(() => {
       if(!arOn) return;
       const t = arStream && arStream.getVideoTracks()[0];
-      if(v.videoWidth > 0){ el('arDead').classList.add('hide'); return; }
+      if(v.videoWidth > 0 && !v.paused){ el('arDead').classList.add('hide'); return; }
+      if(v.videoWidth > 0 && v.paused){
+        arDead('Frames are arriving but the video is paused, which some browsers do '
+          + 'until you tap.<br><br>Tap below to start it.');
+        return;
+      }
       arDead('The camera was allowed but no frames are arriving'
         + (t ? ' (track is <b>' + t.readyState + '</b>' + (t.muted ? ', muted' : '') + ')' : '')
         + '.<br><br>This is what happens when the page is running inside another app\u2019s '
@@ -2097,7 +2111,12 @@ function arLoop(){
   const _it = arItems();
   const _shaky = _it.filter(m => Math.atan2((posAcc||15) + (m.acc||15),
                   Math.max(metresBetween(pos, m.pos),1))/D2R > 22).length;
-  head.innerHTML = Math.round(camHd) + '\u00b0   \u00b7   ' + _it.length + ' in view' +
+  /* Whether pixels are actually coming out of the lens, stated plainly. A
+     prototype that fails silently wastes a trip to the woods. */
+  const _v = el('arVid');
+  const _vid = _v.videoWidth ? (_v.paused ? ' \u00b7 video paused' : '')
+                             : ' \u00b7 <span style="color:#F0C86A">no video</span>';
+  head.innerHTML = Math.round(camHd) + '\u00b0   \u00b7   ' + _it.length + ' in view' + _vid +
     (_shaky ? '<div style="font-size:11px;font-weight:500;color:#D8C9A8;margin-top:3px">' +
       _shaky + ' too close or too weak a fix to place \u2014 dashed</div>' : '');
   drawGround(B, HF, VF, cs, sn, eye);
@@ -2154,6 +2173,22 @@ function paintArShow(){
   document.querySelectorAll('.arShow').forEach(b =>
     b.classList.toggle('primary', b.dataset.show === store.arShow));
 }
+el('arRetry').onclick = async () => {
+  const v = el('arVid');
+  el('arDead').classList.add('hide');
+  try{
+    v.muted = true; v.playsInline = true;
+    if(!arStream || !arStream.getVideoTracks().length || arStream.getVideoTracks()[0].readyState !== 'live'){
+      if(arStream) arStream.getTracks().forEach(t => t.stop());
+      arStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ideal:'environment'} }, audio:false });
+      v.srcObject = arStream;
+    }
+    await v.play();
+    setTimeout(() => { if(arOn && el('arVid').videoWidth === 0)
+      arDead('Still no frames. Open this page directly in Chrome rather than from inside '
+        + 'another app, and close anything else using the camera.'); }, 1200);
+  }catch(e){ arDead('Still refusing: <b>' + (e && e.name ? e.name : e.message) + '</b>'); }
+};
 el('arGndB').onclick = () => {
   el('arGndB').classList.toggle('primary');
   el('arMsg').textContent = el('arGndB').classList.contains('primary')
@@ -2254,7 +2289,7 @@ el('arMarkFar').onclick = () => {
   const yd = parseFloat(el('arYd').value);
   if(!(yd > 0)){ el('arMsg').textContent = 'Type the ranged distance in yards first.'; return; }
   /* The same camera-axis correction as the overlay. This one matters more:
-     a mark saved on the wrong bearing is wrong for good, in the Sign list,
+     a mark saved on the wrong bearing is wrong for good, in the search list,
      the log and the export, long after the phone has been put away. */
   const t = el('arType').value, b = lensBearing();
   const at = projectPoint(pos, b, yd * YARD);
