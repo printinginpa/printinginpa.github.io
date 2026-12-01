@@ -593,7 +593,7 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
       <button class="arShow" data-show="both" style="flex:1;padding:8px;font-size:12px">Everything</button>
       <button class="arShow" data-show="sign" style="flex:1;padding:8px;font-size:12px">Trail only</button>
       <button class="arShow" data-show="stand" style="flex:1;padding:8px;font-size:12px">Ranges only</button>
-      <button id="arGndB" class="primary" style="flex:1;padding:8px;font-size:12px">Ground</button>
+      <button id="arGndB" style="flex:1;padding:8px;font-size:12px">Swept</button>
     </div>
     <div id="arMsg" style="margin-top:8px;font-size:12px;color:#CFC6B4;text-align:center;
          text-shadow:0 1px 3px #000">Range it, point the circle at it, tap.</div>
@@ -1980,32 +1980,61 @@ function drawGround(B, HF, VF, cs, sn, eye){
   const REACH = 90;                                   // metres worth drawing
   const [mx, my] = cellOf(pos, sr), rad = Math.ceil(REACH/sr.cell);
   const C = store.cov;
-  g.fillStyle = 'rgba(111,208,140,.20)';
-  g.strokeStyle = 'rgba(111,208,140,.34)'; g.lineWidth = 1;
-  let drawn = 0;
-  for(let dx = -rad; dx <= rad; dx++) for(let dy = -rad; dy <= rad; dy++){
-    if(!C.has((mx+dx) + ',' + (my+dy))) continue;
-    const p = quad(mx+dx, my+dy); if(!p) continue;
-    trace(p); g.fill(); g.stroke(); drawn++;
-    if(drawn > 700) break;
-  }
-  /* The edge of it, which is the part worth walking towards. */
-  g.strokeStyle = 'rgba(232,135,58,.8)'; g.lineWidth = 2;
-  g.fillStyle = 'rgba(232,135,58,.10)';
-  for(const [cx, cy] of frontier(sr, 400)){
-    if(Math.abs(cx-mx) > rad || Math.abs(cy-my) > rad) continue;
-    const p = quad(cx, cy); if(!p) continue;
-    trace(p); g.fill(); g.stroke();
-  }
-  /* And where anyone else has swept. */
-  for(const m of store.mates){
-    g.fillStyle = m.col + '2E'; g.strokeStyle = m.col + '55'; g.lineWidth = 1;
-    for(const k of m.cov){
-      const [cx, cy] = k.split(',').map(Number);
-      if(Math.abs(cx-mx) > rad || Math.abs(cy-my) > rad) continue;
-      const p = quad(cx, cy); if(!p) continue;
-      trace(p); g.fill(); g.stroke();
+
+  /* Only the edge of the swept ground gets drawn, not every cell in it.
+     Shading each cell turned the viewfinder into a quilt and buried the
+     thing you came to look at, which is the woods. An outline says the same
+     thing - this side walked, that side not - and leaves the picture alone.
+
+     The edge is found by keeping a cell wall only where the cell on the
+     other side of it is unwalked. */
+  const WALLS = [[[-1,-1],[ 1,-1]], [[ 1,-1],[ 1, 1]],
+                 [[ 1, 1],[-1, 1]], [[-1, 1],[-1,-1]]];
+  const NBR = [[0,-1],[1,0],[0,1],[-1,0]];
+  function edges(has, col, wide){
+    g.strokeStyle = col; g.lineWidth = wide; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath();
+    let n = 0;
+    for(let dx = -rad; dx <= rad; dx++) for(let dy = -rad; dy <= rad; dy++){
+      const cx = mx+dx, cy = my+dy;
+      if(!has(cx, cy)) continue;
+      const c = cellCentre(cx, cy, sr), half = sr.cell/2;
+      const e0 = (c[0]-pos[0])*kx, n0 = (c[1]-pos[1])*ky;
+      for(let w = 0; w < 4; w++){
+        if(has(cx + NBR[w][0], cy + NBR[w][1])) continue;      // interior wall, skip
+        const [a, b] = WALLS[w];
+        const p1 = scr(e0 + a[0]*half, n0 + a[1]*half);
+        const p2 = scr(e0 + b[0]*half, n0 + b[1]*half);
+        if(!p1 || !p2) continue;
+        g.moveTo(p1[0], p1[1]); g.lineTo(p2[0], p2[1]);
+        if(++n > 1400) break;
+      }
     }
+    g.stroke();
+  }
+  /* A whisper of fill so you can tell inside from outside at a glance. */
+  function wash(has, col){
+    g.fillStyle = col;
+    for(let dx = -rad; dx <= rad; dx++) for(let dy = -rad; dy <= rad; dy++){
+      const cx = mx+dx, cy = my+dy;
+      if(!has(cx, cy)) continue;
+      const c = cellCentre(cx, cy, sr), half = sr.cell/2;
+      const e0 = (c[0]-pos[0])*kx, n0 = (c[1]-pos[1])*ky;
+      const p = [scr(e0-half,n0-half), scr(e0+half,n0-half), scr(e0+half,n0+half), scr(e0-half,n0+half)];
+      if(p.some(q => q === null)) continue;
+      g.beginPath(); g.moveTo(p[0][0],p[0][1]);
+      for(let i = 1; i < 4; i++) g.lineTo(p[i][0],p[i][1]);
+      g.closePath(); g.fill();
+    }
+  }
+  const mine = (x,y) => C.has(x + ',' + y);
+  wash(mine, 'rgba(111,208,140,.085)');
+  edges(mine, 'rgba(111,208,140,.85)', 2.4);
+  for(const m of store.mates){
+    const set = new Set(m.cov);
+    const theirs = (x,y) => set.has(x + ',' + y);
+    wash(theirs, m.col + '14');
+    edges(theirs, m.col + 'CC', 1.8);
   }
 }
 function arLoop(){
@@ -2087,8 +2116,8 @@ function paintArShow(){
 el('arGndB').onclick = () => {
   el('arGndB').classList.toggle('primary');
   el('arMsg').textContent = el('arGndB').classList.contains('primary')
-    ? 'Green is ground you have swept, orange is the edge of it.'
-    : 'Ground shading off.';
+    ? 'Green line is the edge of ground you have swept. Inside it you have been.'
+    : 'Back to plain camera.';
 };
 document.querySelectorAll('.arShow').forEach(b => b.onclick = () => {
   store.arShow = b.dataset.show; paintArShow();
