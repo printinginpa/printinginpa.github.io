@@ -553,6 +553,12 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
   <video id="arVid" playsinline muted autoplay
          style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
   <canvas id="arGnd" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+  <div id="arDead" class="hide" style="position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
+       width:84%;max-width:360px;background:rgba(16,20,14,.94);border:1px solid #3A4636;
+       border-radius:14px;padding:16px 17px;text-align:left">
+    <div style="font-weight:700;color:#F0C86A;margin-bottom:7px">No picture from the camera</div>
+    <div id="arDeadWhy" style="font-size:13px;line-height:1.6;color:#D4DACB"></div>
+  </div>
   <div id="arLabels" style="position:absolute;inset:0;overflow:hidden"></div>
   <div style="position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;
               border:2px solid rgba(232,135,58,.9);border-radius:50%"></div>
@@ -1915,23 +1921,58 @@ function arTypeOptions(){
   return SIGN_TYPES.concat(TERRAIN_TYPES)
     .map(([t,l]) => '<option value="' + t + '">' + l + '</option>').join('');
 }
+/* When the camera does not come up, say so in the middle of the screen. The
+   old code put the reason in the message line at the foot of the dock, which
+   slides away on its own in landscape - so the whole failure showed up as a
+   black rectangle with no explanation, which is indistinguishable from the
+   app being broken. */
+function arDead(why){
+  el('arDead').classList.remove('hide');
+  el('arDeadWhy').innerHTML = why;
+}
 async function arStart(){
-  if(!window.isSecureContext || !navigator.mediaDevices){
-    el('arMsg').textContent = 'Camera needs a secure address — see the Where tab.'; return;
-  }
   el('arView').classList.remove('hide');
+  el('arDead').classList.add('hide');
   arOn = true;
+  if(!window.isSecureContext || !navigator.mediaDevices){
+    arDead('This page is not on a secure address, so the browser will not hand over the '
+      + 'camera.<br><br>Open it from <b>https://</b> — the Where tab shows what address '
+      + 'you are on right now.');
+    arLoop(); return;
+  }
   try{
     arStream = await navigator.mediaDevices.getUserMedia({
       video:{ facingMode:{ideal:'environment'} }, audio:false });
-    el('arVid').srcObject = arStream;
+    const v = el('arVid');
+    v.srcObject = arStream;
+    try{ await v.play(); }catch(e){ /* some browsers need the tap, which they already gave */ }
+    /* A stream can be handed over and still produce no frames - a sandboxed
+       frame, another app holding the camera, a lens that never starts. Give
+       it a moment and then check there are actually pixels. */
+    setTimeout(() => {
+      if(!arOn) return;
+      const t = arStream && arStream.getVideoTracks()[0];
+      if(v.videoWidth > 0){ el('arDead').classList.add('hide'); return; }
+      arDead('The camera was allowed but no frames are arriving'
+        + (t ? ' (track is <b>' + t.readyState + '</b>' + (t.muted ? ', muted' : '') + ')' : '')
+        + '.<br><br>This is what happens when the page is running inside another app\u2019s '
+        + 'frame, or when something else already has the camera. Close other camera apps, '
+        + 'then open this page directly in your browser rather than from inside a link preview.');
+    }, 1400);
   }catch(e){
-    el('arMsg').textContent = 'Camera blocked: ' + e.message;
+    const n = e && e.name;
+    arDead(
+      n === 'NotAllowedError' ? 'Permission was refused.<br><br>Tap the padlock beside the '
+        + 'address, set Camera to Allow, then reload.'
+      : n === 'NotFoundError' ? 'This device reports no camera the browser can use.'
+      : n === 'NotReadableError' ? 'Another app is holding the camera. Close it and try again.'
+      : 'The browser refused: ' + (e && e.message ? e.message : n || 'unknown'));
   }
   arLoop();
 }
 function arStop(){
   arOn = false;
+  el('arDead').classList.add('hide');
   if(arRaf) cancelAnimationFrame(arRaf);
   if(arStream){ arStream.getTracks().forEach(t => t.stop()); arStream = null; }
   el('arVid').srcObject = null;
