@@ -336,6 +336,21 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
   <div id="trackCard" class="card warn hide"></div>
 
   <div class="card">
+    <h2>Compass</h2>
+    <div class="row"><span class="lbl">Right now</span><span id="cmpGrade" class="val">—</span></div>
+    <div id="cmpDetail" class="muted" style="margin-top:6px;line-height:1.5"></div>
+    <div style="height:7px;border-radius:4px;background:#1C241A;overflow:hidden;margin-top:10px">
+      <div id="cmpBar" style="height:100%;width:0;background:#6FD08C;transition:width .3s,background .3s"></div>
+    </div>
+    <div class="muted" style="margin-top:11px;line-height:1.55">
+      Everything that points at something &mdash; the overlay, the range card, the walking
+      guidance &mdash; is only as good as this. If it says wandering, hold the phone out and
+      draw a big figure of eight in the air a few times, turning your wrist as you go. Watch
+      this until it reads steady, then line the overlay up.
+    </div>
+  </div>
+
+  <div class="card">
     <h2>Search</h2>
     <div id="signBtns" class="grid3"></div>
   </div>
@@ -1046,7 +1061,7 @@ function smoothHeading(hd){
   _hSeen = true;
   return (Math.atan2(_hy, _hx) / D2R + 360) % 360;
 }
-let _dialAt = 0, _absSeen = false;
+let _dialAt = 0, _cmpAt = 0, _absSeen = false;
 let oriA = null, oriB = null, oriG = null, oriHd = null, oriAbs = false, headingMag = null;
 function startCompass(){
   /* Two listeners used to share one handler, and that was wrong. On Android,
@@ -1082,17 +1097,89 @@ function startCompass(){
     else if(ev.alpha != null && (isAbs || ev.absolute === true || !_absSeen))
       hd = (360 - ev.alpha) % 360;
     if(hd == null) return;
+    noteHeading(hd, ev.beta, ev.gamma);
     headingMag = smoothHeading(hd);
     heading = (headingMag + magFix() + 360) % 360;     // true, like every other bearing
     el('sCmp').textContent = Math.round(heading)+'\u00b0 T';
     el('sCmp').className = 'val ok';
     const now = Date.now();
+    if(now - _cmpAt > 400){ _cmpAt = now; paintCompass(); }
     if(now - _dialAt > 250 && !el('v-stand').classList.contains('hide')){
       _dialAt = now; const st = curStand(); if(st) renderStandDial(st);
     }
   };
   window.addEventListener('deviceorientationabsolute', ev => h(ev, true), true);
   window.addEventListener('deviceorientation',         ev => h(ev, false), true);
+}
+
+/* ════════════════ how much to believe the compass ════════════════
+   A phone's magnetometer needs calibrating and nothing tells you when it
+   does not have it. The symptom is specific: the heading wanders while the
+   phone sits still, and it creeps towards the truth over tens of seconds as
+   the operating system works out its own correction in the background. Wave
+   the phone in a figure of eight and it finds it in a few seconds instead.
+
+   This matters here more than in most apps, because lining the overlay up
+   stores a single offset taken at one instant. Take that reading while the
+   compass is still settling and you have carefully measured the wrong
+   number, and the marks drift away from it over the next minute.
+
+   So: measure the wander, say plainly whether it can be trusted, and refuse
+   to let a calibration be taken on a reading that is still moving. */
+const _hw = [];                       // recent headings as unit vectors
+let _hwTilt = null;
+let compassState = { grade:'unknown', spread:0, drift:0, n:0 };
+function noteHeading(hd, beta, gamma){
+  const now = Date.now();
+  if(beta != null && gamma != null){
+    /* Turning the phone is not the compass wandering, so a real move throws
+       the window away rather than being counted as noise. */
+    if(_hwTilt && (Math.abs(beta - _hwTilt[0]) > 8 || Math.abs(gamma - _hwTilt[1]) > 8)) _hw.length = 0;
+    _hwTilt = [beta, gamma];
+  }
+  const a = hd * D2R;
+  _hw.push({ t: now, x: Math.cos(a), y: Math.sin(a) });
+  while(_hw.length && now - _hw[0].t > 14000) _hw.shift();
+  if(_hw.length > 600) _hw.splice(0, _hw.length - 600);
+  gradeCompass();
+}
+function meanDir(list){
+  let x = 0, y = 0;
+  for(const p of list){ x += p.x; y += p.y; }
+  return Math.atan2(y, x) / D2R;
+}
+const angGap = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+function gradeCompass(){
+  const n = _hw.length;
+  if(n < 12){ compassState = { grade:'unknown', spread:0, drift:0, n }; return; }
+  const m = meanDir(_hw);
+  let spread = 0;
+  for(const p of _hw) spread = Math.max(spread, angGap(Math.atan2(p.y, p.x)/D2R, m));
+  /* The slow creep matters more than the jitter: a compass that is quietly
+     walking three degrees a minute looks perfectly steady second to second
+     and still ruins a calibration taken against it. */
+  const k = Math.floor(n/3);
+  const span = (_hw[n-1].t - _hw[0].t) / 1000;
+  const drift = (k >= 4 && span > 3)
+    ? angGap(meanDir(_hw.slice(0, k)), meanDir(_hw.slice(-k))) * (10 / Math.max(span, 1))
+    : 0;
+  const grade = (spread <= 2.5 && drift <= 2) ? 'good'
+              : (spread <= 7   && drift <= 7) ? 'settling'
+              : 'bad';
+  compassState = { grade, spread, drift, n };
+}
+const COMPASS_WORD = {
+  good:     ['steady',        '#6FD08C'],
+  settling: ['still settling','#F0C86A'],
+  bad:      ['wandering',     '#FF8A6A'],
+  unknown:  ['no reading yet','#8A9684']
+};
+function compassLine(){
+  const [w, c] = COMPASS_WORD[compassState.grade];
+  const d = compassState.grade === 'unknown' ? ''
+    : '  ·  wander ' + compassState.spread.toFixed(1) + '°'
+      + (compassState.drift > 1 ? ', creeping ' + compassState.drift.toFixed(1) + '° per 10 s' : '');
+  return { word: w, col: c, detail: d };
 }
 
 /* ════════════════ magnetic north is not north ════════════════
@@ -2116,7 +2203,10 @@ function arLoop(){
   const _v = el('arVid');
   const _vid = _v.videoWidth ? (_v.paused ? ' \u00b7 video paused' : '')
                              : ' \u00b7 <span style="color:#F0C86A">no video</span>';
-  head.innerHTML = Math.round(camHd) + '\u00b0   \u00b7   ' + _it.length + ' in view' + _vid +
+  const _cs = compassLine();
+  const _cw = compassState.grade === 'good' ? ''
+    : ' \u00b7 <span style="color:' + _cs.col + '">compass ' + _cs.word + '</span>';
+  head.innerHTML = Math.round(camHd) + '\u00b0   \u00b7   ' + _it.length + ' in view' + _vid + _cw +
     (_shaky ? '<div style="font-size:11px;font-weight:500;color:#D8C9A8;margin-top:3px">' +
       _shaky + ' too close or too weak a fix to place \u2014 dashed</div>' : '');
   drawGround(B, HF, VF, cs, sn, eye);
@@ -2220,13 +2310,32 @@ function nudgeFov(mul){
    too weak to place. */
 function paintAim(){
   const v = magFix();
+  const was = localStorage.getItem('declGrade');
+  const stale = magIsManual() && was && was !== 'good';
   el('aimOut').innerHTML = 'north ' + (v>=0?'+':'') + v.toFixed(1) + '\u00b0<br>' +
-    '<span style="font-size:10px;opacity:.75">' +
-    (magIsManual() ? 'lined up here' : 'estimated for this county') + '</span>';
+    '<span style="font-size:10px;opacity:.75;color:' + (stale ? '#F0C86A' : 'inherit') + '">' +
+    (stale ? 'taken on an unsteady compass \u2014 redo it'
+           : magIsManual() ? 'lined up here' : 'estimated for this county') + '</span>';
   el('aimClr').classList.toggle('hide', !magIsManual());
 }
+let _aimForce = 0;
 el('aimFix').onclick = () => {
   if(!_aimAt){ el('arMsg').textContent = 'Nothing placeable in view to line up on.'; return; }
+  /* The offset is one reading taken at one instant. Take it while the
+     compass is still settling and you have measured the wrong number
+     precisely - and then the marks walk away from it over the next minute,
+     which looks like the overlay being broken rather than the compass being
+     uncalibrated. So it asks twice. */
+  const g = compassState.grade;
+  if(g !== 'good' && Date.now() - _aimForce > 6000){
+    _aimForce = Date.now();
+    const c = compassLine();
+    el('arMsg').innerHTML = 'Compass is <b style="color:' + c.col + '">' + c.word + '</b>'
+      + c.detail + '.<br>Wave the phone in a big figure of eight for a few seconds and watch '
+      + 'this line. Tap again within six seconds to line up anyway.';
+    buzz('off'); return;
+  }
+  localStorage.setItem('declGrade', compassState.grade);
   localStorage.setItem('declMan', String(magFix() + _aimAt.sx));
   _bR = _bU = _bF = null;                       // drop the filter, it holds the old north
   el('arLabels').dataset.sig = '';
@@ -2235,7 +2344,7 @@ el('aimFix').onclick = () => {
     Math.abs(_aimAt.sx).toFixed(1) + '\u00b0 ' + (_aimAt.sx < 0 ? 'right' : 'left') + '.';
 };
 el('aimClr').onclick = () => {
-  localStorage.removeItem('declMan');
+  localStorage.removeItem('declMan'); localStorage.removeItem('declGrade');
   _bR = _bU = _bF = null; el('arLabels').dataset.sig = '';
   paintAim(); el('arMsg').textContent = 'Back to the estimate for where you are.';
 };
@@ -2901,6 +3010,20 @@ el('covClr').onclick = () => {
   store.cov = new Set(); store.track = []; _lastCovPos = null;
   paintCov(); if(!el('mapView').classList.contains('hide')) drawMap();
 };
+function paintCompass(){
+  const c = compassLine();
+  el('cmpGrade').textContent = c.word;
+  el('cmpGrade').style.color = c.col;
+  el('cmpDetail').textContent = compassState.grade === 'unknown'
+    ? 'Turn sensors on and hold the phone still for a moment.'
+    : ('wander ' + compassState.spread.toFixed(1) + '\u00b0 while held still'
+       + (compassState.drift > 1 ? ', creeping ' + compassState.drift.toFixed(1) + '\u00b0 every 10 s' : '')
+       + (compassState.grade === 'good' ? ' \u2014 good enough to line up against.' : '.'));
+  const score = compassState.grade === 'unknown' ? 0
+    : Math.max(0, Math.min(1, 1 - Math.max(compassState.spread/12, compassState.drift/12)));
+  el('cmpBar').style.width = Math.round(score*100) + '%';
+  el('cmpBar').style.background = c.col;
+}
 function paintCov(){
   const sr = store.search, n = store.cov.size;
   const acres = sr ? n*sr.cell*sr.cell/4046.86 : 0;
@@ -3454,7 +3577,7 @@ el('btnPerm').onclick = async () => {
     el('btnPerm').textContent = 'Sensors unavailable on this address';
     el('btnPerm').disabled = true;
   }
-  buildMarkButtons(); renderMarks(); renderStand(); paintCov(); paintShotLive(); renderBowPic(); paintArShow();
+  buildMarkButtons(); renderMarks(); renderStand(); paintCov(); paintShotLive(); paintCompass(); renderBowPic(); paintArShow();
   refreshCal(); refreshLog(); refreshLocation();
 })();
 </script>
