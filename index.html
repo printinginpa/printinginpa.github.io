@@ -7,6 +7,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* Dragging down past the top of a page is the browser's reload gesture, and
+   reloading here throws away the sensor permissions, the camera and whatever
+   you were in the middle of. Nothing in this app wants that gesture, so the
+   page keeps it instead of handing it to the browser. */
+html,body{overscroll-behavior:none;overscroll-behavior-y:none}
 body{margin:0;background:#0E0F0D;color:#F2F0EA;font-family:Inter,system-ui,sans-serif;
      padding:14px 14px calc(78px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
 h1{font-size:17px;font-weight:700;margin:0;letter-spacing:-.2px}
@@ -539,7 +544,7 @@ canvas{width:100%;display:block;border-radius:10px;background:#13160F}
 </div>
 
 <div id="mapView" class="hide" style="position:fixed;inset:0;z-index:50;background:#12170F">
-  <canvas id="mapCv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas>
+  <canvas id="mapCv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;overscroll-behavior:none"></canvas>
   <div style="position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;
        display:flex;gap:9px;align-items:flex-start;pointer-events:none">
     <div id="mapStat" style="flex:1;font-size:12px;font-weight:600;color:#E6EADF;
@@ -984,7 +989,13 @@ async function saveWavZip(float32, sr, base){
 /* ════════════════ drawing ════════════════ */
 function drawWave(cv, x, sr, bowT, marks, sel, tries){
   const dpr = devicePixelRatio||1;
-  const W = cv.clientWidth, H = cv.height;
+  /* H used to be read back out of cv.height - the backing store, which the
+     line below had already multiplied by the pixel ratio. So every redraw
+     squared it: pick a different candidate and the waveform grew taller,
+     pick again and it grew again. The intended display height is captured
+     once, the first time through, and never read back. */
+  if(!cv.dataset.h) cv.dataset.h = String(cv.height || 150);
+  const W = cv.clientWidth, H = +cv.dataset.h;
   if(!W){                      // container still hidden or not laid out yet
     if((tries||0) < 30) requestAnimationFrame(() => drawWave(cv, x, sr, bowT, marks, sel, (tries||0)+1));
     return;
@@ -2079,6 +2090,34 @@ function arStop(){
   el('arVid').srcObject = null;
   el('arView').classList.add('hide');
 }
+/* Standing still, a phone's fix still wanders a few metres, and the overlay
+   turns that straight into movement: at fifty yards, three metres of wander
+   is nearly four degrees of bearing, which is a tenth of the screen. The
+   mark is not moving - you are, according to the satellites.
+
+   So the overlay draws from a settled position rather than the raw fix.
+   Small disagreements are averaged away; a jump bigger than the fix could
+   plausibly be wrong by means you have actually walked, and it follows at
+   once rather than dragging behind you. */
+let posView = null;
+function settlePos(){
+  if(!pos) return null;
+  if(!posView){ posView = [pos[0], pos[1]]; return posView; }
+  /* Whether you moved is a question for the speed, not for the distance
+     between two fixes. A fix three metres from the last one is what a
+     stationary phone does all day; gating on that snapped on every wander
+     and averaged nothing. The distance test is kept only for a genuine
+     re-fix, which lands much further out than the stated accuracy allows.
+
+     How hard to average follows the accuracy: a loose fix is mostly noise
+     and deserves more, a tight one needs less. */
+  const off = metresBetween(pos, posView);
+  const jump = Math.max(15, (posAcc || 15) * 4);
+  if(off > jump || (speed != null && speed > 0.8)){ posView = [pos[0], pos[1]]; return posView; }
+  const k = Math.max(0.04, Math.min(0.2, 0.3 / Math.max(posAcc || 15, 2)));
+  posView = [posView[0] + (pos[0]-posView[0])*k, posView[1] + (pos[1]-posView[1])*k];
+  return posView;
+}
 let _aimAt = null;      // the placeable mark nearest the crosshair, for lining up
 /* ════════════════ swept ground, seen through the lens ════════════════
    The same cells the map draws from above, laid back down on the real ground
@@ -2089,7 +2128,8 @@ let _aimAt = null;      // the placeable mark nearest the crosshair, for lining 
    This is the view that answers the question you actually have at dusk,
    which is not "where have I been" but "is that patch in front of me one I
    have already walked". */
-function drawGround(B, HF, VF, cs, sn, eye){
+function drawGround(B, HF, VF, cs, sn, eye, vp){
+  const pos = vp || globalThis.pos;      // the settled fix, same as the labels use
   const cv = el('arGnd'), sr = store.search;
   const w = cv.clientWidth, h = cv.clientHeight;
   if(!w || !h) return;
@@ -2195,9 +2235,10 @@ function arLoop(){
   const fv = fovNow(), HF = land ? fv.v : fv.h, VF = land ? fv.h : fv.v;
   const cs = Math.cos(sa*D2R), sn = Math.sin(sa*D2R);
   const _st = curStand(), eye = 1.6 + (_st ? _st.ht*0.3048 : 0);
+  const vp = settlePos() || pos;
   const _it = arItems();
   const _shaky = _it.filter(m => Math.atan2((posAcc||15) + (m.acc||15),
-                  Math.max(metresBetween(pos, m.pos),1))/D2R > 22).length;
+                  Math.max(metresBetween(vp, m.pos),1))/D2R > 22).length;
   /* Whether pixels are actually coming out of the lens, stated plainly. A
      prototype that fails silently wastes a trip to the woods. */
   const _v = el('arVid');
@@ -2209,11 +2250,11 @@ function arLoop(){
   head.innerHTML = Math.round(camHd) + '\u00b0   \u00b7   ' + _it.length + ' in view' + _vid + _cw +
     (_shaky ? '<div style="font-size:11px;font-weight:500;color:#D8C9A8;margin-top:3px">' +
       _shaky + ' too close or too weak a fix to place \u2014 dashed</div>' : '');
-  drawGround(B, HF, VF, cs, sn, eye);
+  drawGround(B, HF, VF, cs, sn, eye, vp);
   _aimAt = null;
   const html = arItems().map((m, i) => {
-    const d = metresBetween(pos, m.pos);
-    const dir = markDir(bearingTo(pos, m.pos), d, eye);
+    const d = metresBetween(vp, m.pos);
+    const dir = markDir(bearingTo(vp, m.pos), d, eye);
     const af = dot3(dir, B.f);
     if(af <= 0.09) return '';                       // behind the lens, or edge on
     const hx = Math.atan2(dot3(dir, B.r), af)/D2R;
