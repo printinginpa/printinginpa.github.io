@@ -2247,9 +2247,17 @@ function arLoop(){
   const _cs = compassLine();
   const _cw = compassState.grade === 'good' ? ''
     : ' \u00b7 <span style="color:' + _cs.col + '">compass ' + _cs.word + '</span>';
+  /* A swinging needle and a loose fix at the same time nearly always means
+     one thing, and saying it is more use than reporting the two symptoms
+     and leaving the person to join them up. */
+  const _inside = compassState.grade === 'bad' && (posAcc == null || posAcc > 9);
+  const _ins = _inside
+    ? '<div style="font-size:11px;font-weight:500;color:#FF8A6A;margin-top:3px">'
+      + 'Steel and wiring are swinging the compass and the roof is blocking the sky. '
+      + 'Nothing here can be trusted until you step outside.</div>' : '';
   head.innerHTML = Math.round(camHd) + '\u00b0   \u00b7   ' + _it.length + ' in view' + _vid + _cw +
     (_shaky ? '<div style="font-size:11px;font-weight:500;color:#D8C9A8;margin-top:3px">' +
-      _shaky + ' too close or too weak a fix to place \u2014 dashed</div>' : '');
+      _shaky + ' too close or too weak a fix to place \u2014 dashed</div>' : '') + _ins;
   drawGround(B, HF, VF, cs, sn, eye, vp);
   _aimAt = null;
   const html = arItems().map((m, i) => {
@@ -2352,11 +2360,21 @@ function nudgeFov(mul){
 function paintAim(){
   const v = magFix();
   const was = localStorage.getItem('declGrade');
-  const stale = magIsManual() && was && was !== 'good';
+  /* No recorded grade means the calibration predates this check, so its
+     provenance is unknown - treat that as suspect rather than as fine. */
+  const bad = magIsManual() && (!was || was !== 'good');
+  /* And a number that disagrees with the planet by more than local iron can
+     account for was almost certainly measured against a swinging needle.
+     Eastern Pennsylvania is about eleven degrees west; a reading near zero
+     is not a local anomaly, it is a bad calibration. */
+  const model = pos ? declFor(pos[0], pos[1]) : null;
+  const wild = magIsManual() && model != null && Math.abs(v - model) > 10;   // local iron is good for three or four, not eleven
+  const stale = bad || wild;
   el('aimOut').innerHTML = 'north ' + (v>=0?'+':'') + v.toFixed(1) + '\u00b0<br>' +
     '<span style="font-size:10px;opacity:.75;color:' + (stale ? '#F0C86A' : 'inherit') + '">' +
-    (stale ? 'taken on an unsteady compass \u2014 redo it'
-           : magIsManual() ? 'lined up here' : 'estimated for this county') + '</span>';
+    (wild ? Math.abs(v - model).toFixed(0) + '\u00b0 off what this county should be \u2014 redo it'
+          : stale ? 'taken on an unsteady compass \u2014 redo it'
+          : magIsManual() ? 'lined up here' : 'estimated for this county') + '</span>';
   el('aimClr').classList.toggle('hide', !magIsManual());
 }
 let _aimForce = 0;
